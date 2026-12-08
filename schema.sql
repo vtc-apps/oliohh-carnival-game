@@ -684,20 +684,15 @@ $$;
 
 -- 7f. Staff: dashboard. Every spin, prize stock left, and players who
 --     registered but haven't spun. Same PIN + lockout as the counter page.
-CREATE OR REPLACE FUNCTION public.carnival_staff_dashboard(p_pin text)
+-- Internal: the dashboard payload (not callable from the API).
+CREATE OR REPLACE FUNCTION public.carnival_dashboard_data()
 RETURNS jsonb
 LANGUAGE plpgsql
-VOLATILE
+STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-DECLARE
-  v_status text := carnival_check_staff_pin(p_pin);
 BEGIN
-  IF v_status <> 'ok' THEN
-    RETURN jsonb_build_object('status', v_status);
-  END IF;
-
   RETURN jsonb_build_object(
     'status', 'ok',
     'generated_at', now(),
@@ -739,6 +734,150 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.carnival_staff_dashboard(p_pin text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_status text := carnival_check_staff_pin(p_pin);
+BEGIN
+  IF v_status <> 'ok' THEN
+    RETURN jsonb_build_object('status', v_status);
+  END IF;
+  RETURN carnival_dashboard_data();
+END;
+$$;
+
+-- 7g. ADMIN LOGIN for dashboard.html (username + password, no Google
+--     sign-in needed). Only a bcrypt hash is stored. A successful login
+--     returns a random session token (only its SHA-256 is stored) that
+--     expires after 12 hours. 5 wrong passwords lock that username for
+--     15 minutes.
+CREATE TABLE IF NOT EXISTS public.carnival_admin_users (
+  username    text PRIMARY KEY CHECK (username = lower(username)),
+  pass_hash   text NOT NULL,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.carnival_admin_sessions (
+  token_hash  text PRIMARY KEY,
+  username    text NOT NULL REFERENCES public.carnival_admin_users(username) ON DELETE CASCADE,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  expires_at  timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS public.carnival_admin_attempts (
+  id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  username      text NOT NULL,
+  success       boolean NOT NULL,
+  attempted_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS carnival_admin_attempts_idx ON public.carnival_admin_attempts (username, attempted_at DESC);
+REVOKE ALL ON public.carnival_admin_users, public.carnival_admin_sessions, public.carnival_admin_attempts FROM PUBLIC, authenticated, anonymous;
+ALTER TABLE public.carnival_admin_users    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.carnival_admin_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.carnival_admin_attempts ENABLE ROW LEVEL SECURITY;
+
+-- Run in the SQL Editor to create or change a login (never from the browser):
+--   SELECT carnival_set_admin_password('admin', '<new password>');
+CREATE OR REPLACE FUNCTION public.carnival_set_admin_password(p_username text, p_password text)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_user text := lower(btrim(coalesce(p_username, '')));
+BEGIN
+  IF char_length(v_user) < 3 THEN RAISE EXCEPTION 'Username must be at least 3 characters'; END IF;
+  IF p_password IS NULL OR char_length(p_password) < 8 THEN RAISE EXCEPTION 'Password must be at least 8 characters'; END IF;
+  INSERT INTO carnival_admin_users (username, pass_hash, updated_at)
+  VALUES (v_user, crypt(p_password, gen_salt('bf', 10)), now())
+  ON CONFLICT (username) DO UPDATE SET pass_hash = EXCLUDED.pass_hash, updated_at = now();
+  DELETE FROM carnival_admin_sessions WHERE username = v_user;   -- sign out everywhere
+  DELETE FROM carnival_admin_attempts WHERE username = v_user;   -- clear lockout
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.carnival_admin_login(p_username text, p_password text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_user      text := lower(btrim(coalesce(p_username, '')));
+  v_hash      text;
+  v_failures  int;
+  v_token     text;
+  v_expires   timestamptz := now() + interval '12 hours';
+BEGIN
+  IF v_user = '' OR char_length(v_user) > 60 OR p_password IS NULL OR char_length(p_password) > 200 THEN
+    RETURN jsonb_build_object('status', 'bad_login');
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('carnival_admin:' || v_user, 0));
+
+  SELECT count(*) INTO v_failures
+    FROM carnival_admin_attempts
+   WHERE username = v_user AND NOT success
+     AND attempted_at > now() - interval '15 minutes'
+     AND attempted_at > coalesce((SELECT max(attempted_at) FROM carnival_admin_attempts
+                                   WHERE username = v_user AND success), '-infinity');
+  IF v_failures >= 5 THEN
+    RETURN jsonb_build_object('status', 'locked');
+  END IF;
+
+  SELECT pass_hash INTO v_hash FROM carnival_admin_users WHERE username = v_user;
+  IF v_hash IS NULL OR crypt(p_password, v_hash) <> v_hash THEN
+    INSERT INTO carnival_admin_attempts (username, success) VALUES (v_user, false);
+    RETURN jsonb_build_object('status', 'bad_login', 'tries_left', greatest(0, 4 - v_failures));
+  END IF;
+
+  INSERT INTO carnival_admin_attempts (username, success) VALUES (v_user, true);
+  DELETE FROM carnival_admin_sessions WHERE expires_at < now();
+  DELETE FROM carnival_admin_attempts WHERE attempted_at < now() - interval '7 days';
+  v_token := encode(gen_random_bytes(32), 'hex');
+  INSERT INTO carnival_admin_sessions (token_hash, username, expires_at)
+  VALUES (encode(digest(v_token, 'sha256'), 'hex'), v_user, v_expires);
+  RETURN jsonb_build_object('status', 'ok', 'token', v_token, 'username', v_user, 'expires_at', v_expires);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.carnival_admin_dashboard(p_token text)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF p_token IS NULL OR p_token !~ '^[0-9a-f]{64}$' OR NOT EXISTS (
+       SELECT 1 FROM carnival_admin_sessions
+        WHERE token_hash = encode(digest(p_token, 'sha256'), 'hex') AND expires_at > now()) THEN
+    RETURN jsonb_build_object('status', 'expired');
+  END IF;
+  RETURN carnival_dashboard_data();
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.carnival_admin_logout(p_token text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF p_token ~ '^[0-9a-f]{64}$' THEN
+    DELETE FROM carnival_admin_sessions WHERE token_hash = encode(digest(p_token, 'sha256'), 'hex');
+  END IF;
+  RETURN jsonb_build_object('status', 'ok');
+END;
+$$;
+
 -- ---------------------------------------------------------------------
 -- 8. FUNCTION PRIVILEGES
 --    Postgres grants EXECUTE on new functions to PUBLIC by default.
@@ -755,6 +894,11 @@ REVOKE ALL ON FUNCTION public.carnival_check_phone(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_claim_spin(text, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_register(text, text, text)   FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_dashboard(text)       FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_dashboard_data()             FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON FUNCTION public.carnival_set_admin_password(text, text) FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON FUNCTION public.carnival_admin_login(text, text)      FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_admin_dashboard(text)        FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_admin_logout(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_login(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_lookup(text, text)    FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_redeem(text, text)    FROM PUBLIC;
@@ -771,6 +915,11 @@ GRANT EXECUTE ON FUNCTION public.carnival_check_phone(text)        TO authentica
 GRANT EXECUTE ON FUNCTION public.carnival_claim_spin(text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_register(text, text, text)   TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_dashboard(text)       TO authenticated;
+-- The admin dashboard login works without a Google/email sign-in, so the
+-- anonymous role may call these three (they check the password/token).
+GRANT EXECUTE ON FUNCTION public.carnival_admin_login(text, text)  TO anonymous, authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_admin_dashboard(text)    TO anonymous, authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_admin_logout(text)       TO anonymous, authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_login(text)        TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_lookup(text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_redeem(text, text) TO authenticated;
@@ -782,6 +931,10 @@ GRANT EXECUTE ON FUNCTION public.carnival_staff_redeem(text, text) TO authentica
 --    with a new value. Do NOT put the PIN in redeem.html.
 -- ---------------------------------------------------------------------
 SELECT public.carnival_set_staff_pin('482913');
+
+-- Dashboard login (dashboard.html). Set the real password in the SQL
+-- Editor; do NOT commit it to this file:
+--   SELECT public.carnival_set_admin_password('admin', '<password>');
 
 -- ---------------------------------------------------------------------
 -- 10. Handy admin queries (run manually in the SQL Editor)

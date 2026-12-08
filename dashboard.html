@@ -305,7 +305,7 @@
         </div>
         <div class="chip hidden" id="chip">
           <span id="chipEmail"></span>
-          <div style="display:flex;gap:12px"><button type="button" id="lockBtn" class="hidden">Lock</button><button type="button" id="signOutBtn">Sign out</button></div>
+          <div style="display:flex;gap:12px"><button type="button" id="signOutBtn">Log out</button></div>
         </div>
       </header>
 
@@ -319,40 +319,22 @@
         <button class="btn" type="button" id="fatalRetry">Try again</button>
       </section>
 
-      <!-- STAFF SIGN-IN -->
+      <!-- ADMIN LOGIN -->
       <section id="screen-login" class="hidden">
-        <h2>Staff sign in</h2>
-        <p class="lead">Sign in with your staff account, then enter the staff PIN to see every spin.</p>
-        <button class="btn google" type="button" id="googleBtn">
-          <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
-          Continue with Google
-        </button>
-        <div class="divider" id="otpDivider">or use email</div>
-        <form id="emailForm" novalidate>
-          <label for="emailInput">Email address</label>
-          <input class="input" id="emailInput" type="email" inputmode="email" autocomplete="email" placeholder="staff@example.com" />
-          <div class="field-error" id="emailError"></div>
-          <button class="btn" type="submit" id="sendCodeBtn">Send login code</button>
+        <h2>Staff login</h2>
+        <p class="lead">Sign in to see every spin and the prizes left.</p>
+        <form id="loginForm" novalidate autocomplete="on">
+          <label for="userInput">Username</label>
+          <input class="input" id="userInput" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username" />
+          <label for="passInput">Password</label>
+          <div style="position:relative">
+            <input class="input" id="passInput" name="password" type="password" autocomplete="current-password" placeholder="Password" style="padding-right:76px" />
+            <button type="button" class="link-btn" id="showPassBtn" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);margin:0">Show</button>
+          </div>
+          <div class="field-error" id="loginError"></div>
+          <button class="btn" type="submit" id="loginBtn">Log in</button>
         </form>
-        <form id="otpForm" class="hidden" novalidate>
-          <label for="otpInput">6-digit code</label>
-          <input class="input pin-input" id="otpInput" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" />
-          <div class="hint" id="otpHint"></div>
-          <div class="field-error" id="otpError"></div>
-          <button class="btn" type="submit" id="verifyBtn">Verify</button>
-          <div class="center"><button class="link-btn" type="button" id="changeEmailBtn">Change email</button></div>
-        </form>
-      </section>
-
-      <!-- PIN -->
-      <section id="screen-pin" class="hidden">
-        <h2>Enter staff PIN</h2>
-        <p class="lead">The PIN is checked by the server. Too many wrong attempts locks this account for 15 minutes.</p>
-        <form id="pinForm" novalidate>
-          <input class="input pin-input" id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••" />
-          <div class="field-error" id="pinError"></div>
-          <button class="btn" type="submit" id="pinBtn">Open dashboard</button>
-        </form>
+        <p class="hint" style="margin-top:14px">5 wrong passwords lock this login for 15 minutes.</p>
       </section>
 
       <!-- DASHBOARD -->
@@ -393,7 +375,7 @@
         <p class="hint" style="margin-top:14px">Updates every 30 seconds. To redeem a coupon, use the <a href="redeem.html" style="color:var(--red);font-weight:700">prize counter</a>.</p>
       </section>
     </div>
-    <footer>Staff only · Data is checked against the staff PIN on the server</footer>
+    <footer>Staff only · Login is checked on the server</footer>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -408,16 +390,12 @@
     const NEON_AUTH_URL = 'https://ep-weathered-sun-bi16xmlh.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
     const NEON_DATA_API_URL = 'https://ep-weathered-sun-bi16xmlh.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
 
-    const ENABLE_GOOGLE_LOGIN = true;
-    const ENABLE_EMAIL_OTP_LOGIN = true;
+    // LOGIN: the username and password are intentionally NOT stored here
+    // (anyone can "View source" on GitHub Pages). Only a bcrypt hash is kept
+    // in Postgres. To change it, run in the Neon SQL Editor:
+    //   SELECT public.carnival_set_admin_password('admin', 'new-password');
 
-    // STAFF PIN: intentionally NOT stored here. GitHub Pages serves this
-    // file publicly, so a PIN in this file could be read by anyone with
-    // "View source". The PIN is set (and only its bcrypt hash stored) in
-    // Postgres:  SELECT public.carnival_set_staff_pin('your-new-pin');
-    // See schema.sql section 9.
-
-    // Lock the counter (forget the PIN in memory) after this much inactivity.
+    // Log out automatically after this much inactivity.
     const AUTO_LOCK_MS = 10 * 60 * 1000;
 
     const NEON_SDK_URLS = [
@@ -428,9 +406,10 @@
     // =====================================================================
 
     const $ = (id) => document.getElementById(id);
-    const SCREENS = ['loading', 'fatal', 'login', 'pin', 'dash'];
+    const SCREENS = ['loading', 'fatal', 'login', 'dash'];
+    const SS_TOKEN = 'carnival_admin_session_v1';
     let client = null;
-    let staffPin = null;       // kept in memory only
+    let token = null;          // session token from carnival_admin_login (this tab only)
     let lockTimer = 0;
     let refreshTimer = 0;
     let data = null;
@@ -466,35 +445,42 @@
     const fmt = (ts) => (ts ? new Date(ts).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
     const prettyPhone = (p) => (p && p.length === 10 ? `+91 ${p.slice(0, 5)} ${p.slice(5)}` : p || '—');
 
-    // ---------------------------------------------------------- PIN status handling
-    function handlePinStatus(status) {
+    // ---------------------------------------------------------- session
+    function saveSession(t, user) {
+      token = t;
+      try { if (t) sessionStorage.setItem(SS_TOKEN, JSON.stringify({ token: t, user })); else sessionStorage.removeItem(SS_TOKEN); } catch {}
+    }
+    function handleStatus(status) {
       if (status === 'ok') return true;
-      staffPin = null;
-      clearInterval(refreshTimer);
-      $('lockBtn').classList.add('hidden');
-      const msg = {
-        bad_pin: 'Incorrect PIN.',
-        locked: 'Too many wrong PINs. This account is locked for 15 minutes.',
-        not_configured: 'No staff PIN has been set yet. Run carnival_set_staff_pin() in the Neon SQL Editor.',
-        not_signed_in: 'Your session expired. Please sign in again.',
-      }[status] || 'PIN check failed (' + status + ').';
-      show('pin');
-      fe('pinError', msg);
-      $('pinInput').value = '';
+      endSession(status === 'expired' ? 'Your login expired. Please log in again.' : 'Please log in again (' + status + ').');
       return false;
     }
-
     function armAutoLock() {
       clearTimeout(lockTimer);
-      lockTimer = setTimeout(() => { if (staffPin) { lock(); toast('Dashboard locked after inactivity'); } }, AUTO_LOCK_MS);
+      lockTimer = setTimeout(() => { if (token) { onSignOut(); toast('Logged out after inactivity'); } }, AUTO_LOCK_MS);
     }
-    function lock() {
-      staffPin = null; data = null;
-      clearInterval(refreshTimer);
-      $('lockBtn').classList.add('hidden');
+    function endSession(message) {
+      saveSession(null);
+      data = null;
+      clearInterval(refreshTimer); clearTimeout(lockTimer);
       $('spinList').textContent = ''; $('waitList').textContent = '';
-      $('pinInput').value = ''; fe('pinError');
-      show('pin'); $('pinInput').focus();
+      showLogin();
+      if (message) fe('loginError', message);
+    }
+    function showLogin() {
+      $('chip').classList.add('hidden');
+      $('passInput').value = '';
+      fe('loginError');
+      show('login');
+    }
+    function openDashboard(user) {
+      $('chipEmail').textContent = user || 'Admin';
+      $('chip').classList.remove('hidden');
+      show('dash');
+      render();
+      armAutoLock();
+      clearInterval(refreshTimer);
+      refreshTimer = setInterval(() => { if (!document.hidden) load({ quiet: true }); }, REFRESH_MS);
     }
 
     // ---------------------------------------------------------- dashboard
@@ -502,12 +488,12 @@
     const timeOnly = (ts) => (ts ? new Date(ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
 
     async function load({ quiet = false } = {}) {
-      if (!staffPin) return;
+      if (!token) return;
       const btn = $('refreshBtn');
       if (!quiet) setBusy(btn, true);
       try {
-        const res = await rpc('carnival_staff_dashboard', { p_pin: staffPin });
-        if (!handlePinStatus(res.status)) return;
+        const res = await rpc('carnival_admin_dashboard', { p_token: token });
+        if (!handleStatus(res.status)) return;
         data = res;
         render();
       } catch (err) {
@@ -597,79 +583,40 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     }
 
-    async function onPin(e) {
+    async function onLogin(e) {
       e.preventDefault();
-      const pin = $('pinInput').value.trim();
-      fe('pinError');
-      if (pin.length < 4) return fe('pinError', 'Enter the staff PIN.');
-      const btn = $('pinBtn');
+      fe('loginError');
+      const user = $('userInput').value.trim();
+      const pass = $('passInput').value;
+      if (!user || !pass) return fe('loginError', 'Enter your username and password.');
+      const btn = $('loginBtn');
       setBusy(btn, true, 'Checking…');
       try {
-        const res = await rpc('carnival_staff_dashboard', { p_pin: pin });
-        if (!handlePinStatus(res.status)) return;
-        staffPin = pin;
-        data = res;
-        $('lockBtn').classList.remove('hidden');
-        show('dash');
-        render();
-        armAutoLock();
-        clearInterval(refreshTimer);
-        refreshTimer = setInterval(() => { if (!document.hidden) load({ quiet: true }); }, REFRESH_MS);
+        const res = await rpc('carnival_admin_login', { p_username: user, p_password: pass });
+        if (res.status === 'locked') return fe('loginError', 'Too many wrong passwords. Try again in 15 minutes.');
+        if (res.status !== 'ok') {
+          $('passInput').value = '';
+          return fe('loginError', 'Wrong username or password.' + (res.tries_left != null && res.tries_left <= 2 ? ` ${res.tries_left} ${res.tries_left === 1 ? 'try' : 'tries'} left.` : ''));
+        }
+        saveSession(res.token, user);
+        $('passInput').value = '';
+        setBusy(btn, false);
+        setLoading('Loading spins…');
+        const dash = await rpc('carnival_admin_dashboard', { p_token: res.token });
+        if (!handleStatus(dash.status)) return;
+        data = dash;
+        openDashboard(user);
       } catch (err) {
-        fe('pinError', friendly(err));
+        saveSession(null);
+        showLogin();
+        fe('loginError', friendly(err));
       } finally { setBusy(btn, false); }
     }
 
-    // ---------------------------------------------------------- auth
-    let otpEmail = '';
-    async function onEmail(e) {
-      e.preventDefault(); fe('emailError');
-      const email = $('emailInput').value.trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fe('emailError', 'Enter a valid email address.');
-      const btn = $('sendCodeBtn'); setBusy(btn, true, 'Sending…');
-      try {
-        await authCall(() => client.auth.emailOtp.sendVerificationOtp({ email, type: 'sign-in' }));
-        otpEmail = email;
-        $('emailForm').classList.add('hidden'); $('otpForm').classList.remove('hidden');
-        $('otpHint').textContent = `Code sent to ${email}.`; $('otpInput').value = ''; $('otpInput').focus();
-      } catch (err) { fe('emailError', friendly(err)); } finally { setBusy(btn, false); }
-    }
-    async function onOtp(e) {
-      e.preventDefault(); fe('otpError');
-      const otp = $('otpInput').value.replace(/\D/g, '');
-      if (otp.length !== 6) return fe('otpError', 'Enter the 6-digit code.');
-      const btn = $('verifyBtn'); setBusy(btn, true, 'Verifying…');
-      try {
-        await authCall(() => client.auth.signIn.emailOtp({ email: otpEmail, otp }));
-        const user = await getUser();
-        if (!user) throw new Error('Sign-in did not complete.');
-        afterLogin(user);
-      } catch (err) { fe('otpError', friendly(err)); } finally { setBusy(btn, false); }
-    }
-    async function onGoogle() {
-      const btn = $('googleBtn'); setBusy(btn, true, 'Redirecting…');
-      try { await authCall(() => client.auth.signIn.social({ provider: 'google', callbackURL: window.location.origin + window.location.pathname })); }
-      catch (err) { setBusy(btn, false); toast(friendly(err), 'error'); }
-    }
-    async function getUser() { const d = await authCall(() => client.auth.getSession()); return (d && (d.user || d.session?.user)) || null; }
     async function onSignOut() {
-      staffPin = null;
-      try { await authCall(() => client.auth.signOut()); } catch {}
-      window.location.replace(window.location.origin + window.location.pathname);
-    }
-    function afterLogin(user) {
-      $('chipEmail').textContent = user.email || user.name || 'Staff';
-      $('chip').classList.remove('hidden');
-      fe('pinError'); $('pinInput').value = '';
-      show('pin'); $('pinInput').focus();
-    }
-    function showLogin() {
-      $('chip').classList.add('hidden');
-      $('googleBtn').classList.toggle('hidden', !ENABLE_GOOGLE_LOGIN);
-      $('otpDivider').classList.toggle('hidden', !(ENABLE_GOOGLE_LOGIN && ENABLE_EMAIL_OTP_LOGIN));
-      $('emailForm').classList.toggle('hidden', !ENABLE_EMAIL_OTP_LOGIN);
-      $('otpForm').classList.add('hidden');
-      show('login');
+      const t = token;
+      endSession();
+      if (t) { try { await rpc('carnival_admin_logout', { p_token: t }); } catch {} }
     }
 
     async function loadSdk() {
@@ -690,18 +637,26 @@
       }
       try {
         const { createClient } = await loadSdk();
-        client = createClient({ auth: { url: NEON_AUTH_URL }, dataApi: { url: NEON_DATA_API_URL } });
+        // allowAnonymous: no Google/email sign-in needed; the username +
+        // password are checked by carnival_admin_login() in Postgres.
+        client = createClient({ auth: { url: NEON_AUTH_URL, allowAnonymous: true }, dataApi: { url: NEON_DATA_API_URL } });
       } catch (err) { return fatal('Could not load the app. ' + friendly(err)); }
-      try { const u = await getUser(); if (u) return afterLogin(u); } catch (err) { console.warn(err); }
+      // Stay logged in across a page refresh in this tab.
+      let saved = null;
+      try { saved = JSON.parse(sessionStorage.getItem(SS_TOKEN) || 'null'); } catch {}
+      if (saved && saved.token) {
+        token = saved.token;
+        try {
+          const dash = await rpc('carnival_admin_dashboard', { p_token: token });
+          if (dash.status === 'ok') { data = dash; return openDashboard(saved.user); }
+        } catch (err) { console.warn(err); }
+        saveSession(null);
+      }
       showLogin();
     }
 
-    $('emailForm').addEventListener('submit', onEmail);
-    $('otpForm').addEventListener('submit', onOtp);
-    $('otpInput').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); if (e.target.value.length === 6) $('otpForm').requestSubmit(); });
-    $('changeEmailBtn').addEventListener('click', () => { $('otpForm').classList.add('hidden'); $('emailForm').classList.remove('hidden'); });
-    $('googleBtn').addEventListener('click', onGoogle);
-    $('pinForm').addEventListener('submit', onPin);
+    $('loginForm').addEventListener('submit', onLogin);
+    $('showPassBtn').addEventListener('click', () => { const i = $('passInput'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; $('showPassBtn').textContent = show ? 'Hide' : 'Show'; });
     $('refreshBtn').addEventListener('click', () => { armAutoLock(); load(); });
     $('csvBtn').addEventListener('click', () => { armAutoLock(); downloadCsv(); });
     $('filterInput').addEventListener('input', () => { shown = 100; armAutoLock(); renderSpins(); });
@@ -712,7 +667,6 @@
       armAutoLock(); renderSpins();
     });
     $('moreBtn').addEventListener('click', () => { shown += 100; renderSpins(); });
-    $('lockBtn').addEventListener('click', lock);
     $('signOutBtn').addEventListener('click', onSignOut);
     $('fatalRetry').addEventListener('click', () => location.reload());
     window.addEventListener('offline', () => toast('Offline. Reconnect to refresh.', 'error'));

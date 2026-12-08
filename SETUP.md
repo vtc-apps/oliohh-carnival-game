@@ -78,4 +78,12 @@ SELECT p.full_name, p.phone, p.email, p.created_at, s.prize_label, s.coupon_code
 
 ### Staff dashboard (`dashboard.html`)
 
-Same staff sign-in and PIN as the prize counter. It shows every spin (name, mobile, prize, coupon, time, redeemed or not), how much of each prize is left, and people who registered but haven't spun yet. It refreshes every 30 seconds, has search and filters, can download a CSV, and locks itself after 10 minutes idle. The data comes from `carnival_staff_dashboard(pin)`, which checks the PIN on the server (5 wrong tries locks the account for 15 minutes).
+Log in with a **username and password** (no Google sign-in or PIN). The page shows every spin (name, mobile, prize, coupon, time, redeemed or not), how much of each prize is left, and people who registered but haven't spun yet. It refreshes every 30 seconds, has search and filters, downloads a CSV, and logs out after 10 minutes idle or when the tab is closed.
+
+- The login is checked by `carnival_admin_login()` in Postgres. Only a bcrypt hash of the password is stored; the HTML holds no credentials. A login gives a random session token that expires after 12 hours.
+- 5 wrong passwords lock that username for 15 minutes.
+- To set or change the login, run this in the Neon SQL Editor (the username is not case-sensitive; the password is). Changing it logs out everyone:
+  ```sql
+  SELECT carnival_set_admin_password('admin', 'a-new-strong-password');
+  ```
+- Existing projects can apply `migration-2026-12-08-dashboard.sql`.
