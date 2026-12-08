@@ -75,3 +75,7 @@ SELECT p.full_name, p.phone, p.email, p.created_at, s.prize_label, s.coupon_code
   FROM carnival_players p LEFT JOIN carnival_spins s USING (user_id)
  ORDER BY p.created_at;
 ```
+
+### Staff dashboard (`dashboard.html`)
+
+Same staff sign-in and PIN as the prize counter. It shows every spin (name, mobile, prize, coupon, time, redeemed or not), how much of each prize is left, and people who registered but haven't spun yet. It refreshes every 30 seconds, has search and filters, can download a CSV, and locks itself after 10 minutes idle. The data comes from `carnival_staff_dashboard(pin)`, which checks the PIN on the server (5 wrong tries locks the account for 15 minutes).

@@ -178,6 +178,7 @@
 
     /* Staff counter extras */
     .chip { font-size: 11.5px; color: var(--muted); text-align: right; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chip-link { color: var(--red); font-weight: 600; text-decoration: underline; display: inline-flex; align-items: center; min-height: 40px; padding: 8px 6px; }
     .chip button { background: none; border: 0; color: var(--red); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; margin-left: 6px; }
     .pin-input { text-align: center; font-size: 26px; letter-spacing: 8px; font-weight: 700; }
     .search-input { text-transform: uppercase; font-family: var(--f-sub); font-size: 20px; letter-spacing: 1.5px; }
@@ -330,6 +331,7 @@
           <button class="btn secondary hidden" type="button" id="cancelConfirmBtn">Cancel</button>
         </div>
 
+        <p class="hint" style="margin-top:14px">Need every spin and the prizes left? Open the <a href="dashboard.html" style="color:var(--red);font-weight:700">staff dashboard</a>.</p>
         <div class="recent hidden" id="recentBox">
           <h3>Redeemed on this device</h3>
           <ul id="recentList"></ul>

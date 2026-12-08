@@ -682,6 +682,63 @@ BEGIN
 END;
 $$;
 
+-- 7f. Staff: dashboard. Every spin, prize stock left, and players who
+--     registered but haven't spun. Same PIN + lockout as the counter page.
+CREATE OR REPLACE FUNCTION public.carnival_staff_dashboard(p_pin text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_status text := carnival_check_staff_pin(p_pin);
+BEGIN
+  IF v_status <> 'ok' THEN
+    RETURN jsonb_build_object('status', v_status);
+  END IF;
+
+  RETURN jsonb_build_object(
+    'status', 'ok',
+    'generated_at', now(),
+    'totals', (
+      SELECT jsonb_build_object(
+        'players',   (SELECT count(*) FROM carnival_players),
+        'spins',     count(*),
+        'winners',   count(*) FILTER (WHERE coalesce(p.is_win, true)),
+        'redeemed',  count(*) FILTER (WHERE s.redeemed),
+        'not_spun',  (SELECT count(*) FROM carnival_players pl
+                       WHERE NOT EXISTS (SELECT 1 FROM carnival_spins x WHERE x.user_id = pl.user_id)))
+        FROM carnival_spins s LEFT JOIN carnival_prizes p ON p.id = s.prize_id),
+    'prizes', coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+               'id', p.id, 'label', p.label, 'weight', p.weight, 'active', p.active,
+               'is_win', p.is_win, 'remaining', p.remaining,
+               'given', (SELECT count(*) FROM carnival_spins s WHERE s.prize_id = p.id),
+               'redeemed', (SELECT count(*) FROM carnival_spins s WHERE s.prize_id = p.id AND s.redeemed))
+             ORDER BY p.active DESC, p.sort_order, p.id)
+        FROM carnival_prizes p
+       WHERE p.active OR EXISTS (SELECT 1 FROM carnival_spins s WHERE s.prize_id = p.id)), '[]'::jsonb),
+    'spins', coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+               'full_name', s.full_name, 'phone', s.phone, 'email', s.email,
+               'prize_id', s.prize_id, 'prize_label', s.prize_label, 'coupon_code', s.coupon_code,
+               'is_win', coalesce(p.is_win, true), 'redeemed', s.redeemed,
+               'redeemed_at', s.redeemed_at, 'redeemed_by', s.redeemed_by, 'created_at', s.created_at)
+             ORDER BY s.created_at DESC)
+        FROM (SELECT * FROM carnival_spins ORDER BY created_at DESC LIMIT 5000) s
+        LEFT JOIN carnival_prizes p ON p.id = s.prize_id), '[]'::jsonb),
+    'waiting', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('full_name', pl.full_name, 'phone', pl.phone,
+                                          'email', pl.email, 'created_at', pl.created_at)
+             ORDER BY pl.created_at DESC)
+        FROM (SELECT * FROM carnival_players pl0
+               WHERE NOT EXISTS (SELECT 1 FROM carnival_spins x WHERE x.user_id = pl0.user_id)
+               ORDER BY created_at DESC LIMIT 2000) pl), '[]'::jsonb)
+  );
+END;
+$$;
+
 -- ---------------------------------------------------------------------
 -- 8. FUNCTION PRIVILEGES
 --    Postgres grants EXECUTE on new functions to PUBLIC by default.
@@ -697,6 +754,7 @@ REVOKE ALL ON FUNCTION public.carnival_set_staff_pin(text)         FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_check_phone(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_claim_spin(text, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_register(text, text, text)   FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_staff_dashboard(text)       FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_login(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_lookup(text, text)    FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_redeem(text, text)    FROM PUBLIC;
@@ -712,6 +770,7 @@ REVOKE ALL ON FUNCTION public.carnival_set_staff_pin(text)    FROM authenticated
 GRANT EXECUTE ON FUNCTION public.carnival_check_phone(text)        TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_claim_spin(text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_register(text, text, text)   TO authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_staff_dashboard(text)       TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_login(text)        TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_lookup(text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_redeem(text, text) TO authenticated;
