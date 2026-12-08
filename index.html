@@ -3,190 +3,195 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#090d16" />
+  <meta name="theme-color" content="#a42325" />
   <meta name="description" content="Spin the wheel and win a prize at the carnival!" />
   <title>Carnival Spin the Wheel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Caprasimo&family=Inter:wght@400;500;600;700&family=Passion+One&family=Yellowtail&display=swap" rel="stylesheet" />
   <style>
+    /* OliOhh brand theme (from the oliohh.in Shopify theme) */
     :root {
-      --bg: #090d16;
-      --card: rgba(20, 27, 45, 0.72);
-      --border: 1px solid rgba(255, 255, 255, 0.12);
-      --cyan: #00d2ff;
-      --blue: #3a7bd5;
-      --text: #eef3ff;
-      --muted: #94a3c4;
-      --danger: #ff5c7a;
-      --success: #2ee6a6;
-      --gold: #ffd166;
-      --radius: 22px;
+      --cream: #f7f5e3;
+      --cream-2: #fff6e1;
+      --beige: #e8d5c7;
+      --red: #a42325;
+      --red-dark: #780406;
+      --red-warm: #b93c2c;
+      --ink: #1a0a0a;
+      --muted: #7a5a52;
+      --white: #ffffff;
+      --success: #2f7d4f;
+      --danger: #a42325;
+      --gold: #e3a72f;
+      --ease: cubic-bezier(.22,.8,.26,1);
+      --f-head: "Caprasimo", Georgia, serif;
+      --f-sub: "Passion One", "Arial Black", sans-serif;
+      --f-btn: "Barlow Condensed", "Arial Narrow", sans-serif;
+      --f-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { min-height: 100%; }
     body {
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-      background: var(--bg);
-      color: var(--text);
+      font-family: var(--f-body);
+      background: var(--cream);
+      color: var(--ink);
       -webkit-font-smoothing: antialiased;
-      display: flex;
-      justify-content: center;
-      align-items: flex-start;
-      padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
+      display: flex; justify-content: center; align-items: flex-start;
+      padding: max(14px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
       overflow-x: hidden;
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(164,35,37,.08) 0 140px, transparent 141px),
+        radial-gradient(circle at 92% 94%, rgba(185,60,44,.08) 0 180px, transparent 181px);
     }
-    body::before, body::after {
-      content: ""; position: fixed; z-index: -1; border-radius: 50%; filter: blur(70px); opacity: .55; pointer-events: none;
-    }
-    body::before { width: 340px; height: 340px; background: radial-gradient(circle, #3a7bd5 0%, transparent 70%); top: -90px; left: -110px; }
-    body::after  { width: 380px; height: 380px; background: radial-gradient(circle, #00d2ff 0%, transparent 70%); bottom: -140px; right: -140px; opacity: .35; }
-
     .app { width: 100%; max-width: 420px; }
+    .topbar {
+      background: var(--red); color: var(--cream); text-align: center;
+      font-family: var(--f-btn); font-weight: 700; letter-spacing: 2px; text-transform: uppercase; font-size: 13px;
+      padding: 7px 10px; margin-bottom: 0;
+    }
     .card {
-      background: var(--card);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: var(--border);
-      border-radius: var(--radius);
+      background: var(--white);
+      border: 2px solid var(--red);
       padding: 22px 20px;
-      box-shadow: 0 20px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);
+      box-shadow: 8px 8px 0 var(--red);
+      position: relative;
     }
-    header.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 10px; }
+    header.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; gap: 10px; padding-bottom: 14px; border-bottom: 2px dashed rgba(164,35,37,.25); }
     .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .brand-logo {
-      width: 38px; height: 38px; border-radius: 12px; flex: none;
-      background: linear-gradient(135deg, var(--cyan), var(--blue));
-      display: grid; place-items: center; font-size: 20px;
-      box-shadow: 0 6px 18px rgba(0,210,255,.35);
-    }
-    .brand h1 { font-size: 17px; font-weight: 800; letter-spacing: .2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .brand small { display: block; font-size: 11.5px; color: var(--muted); font-weight: 500; }
-    .user-chip {
-      font-size: 11.5px; color: var(--muted); text-align: right; max-width: 48%;
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
-    .user-chip button { background: none; border: 0; color: var(--cyan); font: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
+    .brand-logo { height: 40px; width: auto; display: block; }
+    .brand-word { font-family: var(--f-head); color: var(--red); font-size: 30px; line-height: 1; }
+    .brand small { display: block; font-family: var(--f-btn); font-weight: 700; font-size: 13px; color: var(--red-warm); letter-spacing: 1.5px; text-transform: uppercase; margin-top: 3px; }
+    .user-chip { font-size: 11.5px; color: var(--muted); text-align: right; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .user-chip button { background: none; border: 0; color: var(--red); font: inherit; font-weight: 600; cursor: pointer; padding: 0; text-decoration: underline; }
 
-    h2 { font-size: 22px; font-weight: 800; margin-bottom: 6px; letter-spacing: .2px; }
-    p.lead { color: var(--muted); font-size: 14.5px; line-height: 1.5; margin-bottom: 18px; }
-    label { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; letter-spacing: .3px; text-transform: uppercase; }
+    h2 { font-family: var(--f-head); font-weight: 400; color: var(--red); font-size: 28px; line-height: 1.1; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .3px; }
+    p.lead { color: var(--muted); font-size: 15px; line-height: 1.5; margin-bottom: 18px; }
+    p.lead strong { color: var(--red); }
+    label { display: block; font-family: var(--f-btn); font-size: 14px; font-weight: 700; color: var(--red); margin: 14px 0 6px; letter-spacing: 1.2px; text-transform: uppercase; }
     .input, .phone-wrap {
-      width: 100%; background: rgba(9, 13, 22, .65); border: var(--border); border-radius: 14px;
-      color: var(--text); font-size: 16px; padding: 14px 14px; outline: none; transition: border-color .2s, box-shadow .2s;
+      width: 100%; background: var(--white); border: 2px solid var(--beige); border-radius: 0;
+      color: var(--ink); font-size: 16px; font-family: var(--f-body); padding: 13px 14px; outline: none;
+      transition: border-color .25s var(--ease), box-shadow .25s var(--ease);
     }
-    .input:focus, .phone-wrap:focus-within { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(0,210,255,.18); }
+    .input::placeholder, .phone-wrap input::placeholder { color: #b9a59a; }
+    .input:focus, .phone-wrap:focus-within { border-color: var(--red); box-shadow: 4px 4px 0 rgba(164,35,37,.18); }
     .phone-wrap { display: flex; align-items: center; padding: 0; overflow: hidden; }
-    .phone-wrap span { padding: 0 4px 0 14px; color: var(--muted); font-weight: 700; font-size: 16px; }
-    .phone-wrap input { flex: 1; background: none; border: 0; color: var(--text); font-size: 16px; padding: 14px 14px 14px 6px; outline: none; letter-spacing: 1px; min-width: 0; }
+    .phone-wrap span { padding: 0 6px 0 14px; color: var(--red); font-weight: 700; font-size: 16px; }
+    .phone-wrap input { flex: 1; background: none; border: 0; color: var(--ink); font-size: 16px; padding: 13px 14px 13px 4px; outline: none; letter-spacing: 1px; min-width: 0; font-family: var(--f-body); }
     .otp-input { text-align: center; font-size: 26px; letter-spacing: 10px; font-weight: 700; }
     .hint { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
-    .field-error { font-size: 12.5px; color: var(--danger); margin-top: 6px; min-height: 0; }
+    .field-error { font-size: 13px; color: var(--danger); margin-top: 6px; font-weight: 600; }
 
     .btn {
       display: flex; align-items: center; justify-content: center; gap: 10px;
-      width: 100%; border: 0; border-radius: 14px; padding: 15px 18px; margin-top: 16px;
-      font-size: 16px; font-weight: 750; cursor: pointer; color: #04121d; letter-spacing: .3px;
-      background: linear-gradient(135deg, var(--cyan), var(--blue));
-      box-shadow: 0 10px 24px rgba(0,210,255,.25);
-      transition: transform .12s, filter .2s, opacity .2s;
-      text-decoration: none;
+      width: 100%; border: 2px solid var(--red); border-radius: 0; padding: 14px 18px; margin-top: 16px;
+      font-family: var(--f-btn); font-size: 19px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+      cursor: pointer; color: var(--white); background: var(--red); text-decoration: none;
+      box-shadow: 4px 4px 0 var(--ink);
+      transition: transform .18s var(--ease), box-shadow .18s var(--ease), background .2s, opacity .2s;
       -webkit-tap-highlight-color: transparent;
     }
-    .btn:active { transform: scale(.98); }
-    .btn:disabled { opacity: .55; cursor: not-allowed; filter: grayscale(.3); }
-    .btn.secondary { background: rgba(255,255,255,.06); color: var(--text); border: var(--border); box-shadow: none; }
-    .btn.google { background: #fff; color: #1f2937; box-shadow: 0 8px 20px rgba(0,0,0,.25); }
-    .btn.whatsapp { background: linear-gradient(135deg, #25d366, #128c7e); color: #fff; box-shadow: 0 10px 24px rgba(37,211,102,.28); }
-    .btn .spinner { width: 18px; height: 18px; border-width: 2.5px; }
-    .link-btn { background: none; border: 0; color: var(--cyan); font-size: 13.5px; cursor: pointer; margin-top: 14px; padding: 4px; text-decoration: underline; }
-    .row { display: flex; gap: 10px; }
-    .row .btn { margin-top: 12px; }
-    .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; margin: 18px 0 2px; text-transform: uppercase; letter-spacing: 1px; }
-    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: rgba(255,255,255,.12); }
+    .btn:hover { background: var(--red-dark); }
+    .btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+    .btn.secondary { background: var(--cream); color: var(--red); box-shadow: 4px 4px 0 var(--beige); }
+    .btn.secondary:hover { background: var(--cream-2); }
+    .btn.google { background: var(--white); color: var(--ink); border-color: var(--ink); }
+    .btn.google:hover { background: var(--cream); }
+    .btn.whatsapp { background: #1f9e54; border-color: #14713b; color: #fff; }
+    .btn.whatsapp:hover { background: #17874a; }
+    .btn .spinner { width: 18px; height: 18px; border-width: 2.5px; border-color: rgba(255,255,255,.35); border-top-color: #fff; }
+    .btn.secondary .spinner, .btn.google .spinner { border-color: rgba(164,35,37,.25); border-top-color: var(--red); }
+    .link-btn { background: none; border: 0; color: var(--red); font-size: 13.5px; font-weight: 600; cursor: pointer; margin-top: 14px; padding: 4px 6px; text-decoration: underline; }
+    .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-family: var(--f-btn); font-weight: 700; font-size: 13px; margin: 20px 0 2px; text-transform: uppercase; letter-spacing: 1.5px; }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 2px; background: var(--beige); }
 
-    .spinner {
-      width: 38px; height: 38px; border-radius: 50%;
-      border: 3.5px solid rgba(255,255,255,.15); border-top-color: var(--cyan);
-      animation: spin .8s linear infinite;
-    }
+    .spinner { width: 38px; height: 38px; border-radius: 50%; border: 4px solid var(--beige); border-top-color: var(--red); animation: spin .8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
     .center { text-align: center; }
-    .loading-box { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 40px 0; color: var(--muted); font-size: 14px; }
+    .loading-box { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 44px 0; color: var(--muted); font-size: 14px; }
 
     .spins-badge {
       display: inline-flex; align-items: center; gap: 8px;
-      background: rgba(0,210,255,.1); border: 1px solid rgba(0,210,255,.35); color: var(--cyan);
-      padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 750; letter-spacing: .4px;
+      background: var(--cream); border: 2px solid var(--red); color: var(--red);
+      padding: 6px 14px; font-family: var(--f-btn); font-size: 16px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase;
     }
-    .spins-badge.zero { background: rgba(255,92,122,.1); border-color: rgba(255,92,122,.4); color: #ff8fa3; }
+    .spins-badge.zero { background: var(--red); color: var(--cream); }
 
-    .wheel-wrap { position: relative; width: 100%; max-width: 340px; margin: 16px auto 4px; aspect-ratio: 1 / 1; }
+    .wheel-wrap { position: relative; width: 100%; max-width: 340px; margin: 18px auto 4px; aspect-ratio: 1 / 1; }
     .wheel-wrap canvas { width: 100%; height: 100%; display: block; }
     .pointer {
-      position: absolute; top: -6px; left: 50%; transform: translateX(-50%); z-index: 2;
-      width: 0; height: 0; border-left: 17px solid transparent; border-right: 17px solid transparent;
-      border-top: 30px solid #fff; filter: drop-shadow(0 4px 6px rgba(0,0,0,.55)) drop-shadow(0 0 10px rgba(0,210,255,.6));
+      position: absolute; top: -12px; left: 50%; transform: translateX(-50%); z-index: 2;
+      width: 46px; height: 58px; background: #3a1a12;
+      clip-path: polygon(0 0, 100% 0, 50% 100%);
+      filter: drop-shadow(0 3px 2px rgba(58,26,18,.3));
     }
+    .pointer::before { content: ""; position: absolute; left: 3px; right: 3px; top: 2px; bottom: 5px; background: #f6a01e; clip-path: polygon(0 0, 100% 0, 50% 100%); }
     .pointer::after {
-      content: ""; position: absolute; left: -9px; top: -27px; width: 18px; height: 18px; border-radius: 50%;
-      background: linear-gradient(135deg, var(--cyan), var(--blue)); border: 2px solid #fff;
+      content: ""; position: absolute; left: 50%; top: 11px; width: 12px; height: 12px; transform: translateX(-50%); border-radius: 50%;
+      background: #fdf3e1; box-shadow: 0 0 0 1.5px #3a1a12;
     }
-    .spin-btn { font-size: 19px; padding: 17px; letter-spacing: 1.5px; text-transform: uppercase; }
-    .spin-btn:not(:disabled) { animation: pulse 1.8s ease-in-out infinite; }
-    @keyframes pulse { 0%,100% { box-shadow: 0 10px 24px rgba(0,210,255,.25); } 50% { box-shadow: 0 10px 34px rgba(0,210,255,.6); } }
+    .ribbon {
+      position: relative; margin: -6px auto 0; width: 78%; text-align: center; z-index: 1;
+      background: #b93c2c; color: #fdf3e1; font-family: "Yellowtail", cursive; font-size: 34px; line-height: 1; padding: 10px 0 12px;
+      clip-path: polygon(0 0, 100% 0, 94% 100%, 6% 100%);
+    }
+    .ribbon::after { content: ""; position: absolute; inset: 5px 9%; border: 1.5px dashed rgba(253,243,225,.7); pointer-events: none; }
+    .spin-btn { font-size: 24px; padding: 16px; letter-spacing: 3px; }
+    .spin-btn:not(:disabled) { animation: nudge 2.2s var(--ease) infinite; }
+    @keyframes nudge { 0%, 80%, 100% { transform: none; } 88% { transform: translateY(-3px); } 94% { transform: translateY(1px); } }
 
-    .prize-box {
-      margin: 18px 0 6px; padding: 20px 16px; border-radius: 18px; text-align: center;
-      background: linear-gradient(160deg, rgba(0,210,255,.14), rgba(58,123,213,.12));
-      border: 1px solid rgba(0,210,255,.3);
-    }
-    .prize-box .lbl { font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); font-weight: 700; }
-    .prize-box .prize { font-size: 26px; font-weight: 850; margin: 6px 0 14px; color: #fff; text-shadow: 0 0 18px rgba(0,210,255,.45); }
+    .prize-box { margin: 18px 0 6px; padding: 20px 16px; text-align: center; background: var(--cream); border: 2px solid var(--red); position: relative; }
+    .prize-box::before, .prize-box::after { content: ""; position: absolute; top: 50%; width: 18px; height: 18px; border-radius: 50%; background: var(--white); border: 2px solid var(--red); transform: translateY(-50%); }
+    .prize-box::before { left: -11px; clip-path: inset(0 0 0 50%); }
+    .prize-box::after { right: -11px; clip-path: inset(0 50% 0 0); }
+    .prize-box .lbl { font-family: var(--f-btn); font-size: 14px; text-transform: uppercase; letter-spacing: 2px; color: var(--red-warm); font-weight: 700; }
+    .prize-box .prize { font-family: var(--f-head); font-size: 32px; line-height: 1.1; margin: 6px 0 14px; color: var(--red); }
     .coupon {
-      display: inline-block; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 22px; font-weight: 800;
-      letter-spacing: 2px; padding: 10px 16px; border-radius: 12px; border: 2px dashed rgba(255,209,102,.7);
-      color: var(--gold); background: rgba(255,209,102,.07); user-select: all; word-break: break-all;
+      display: inline-block; font-family: var(--f-sub); font-size: 28px; letter-spacing: 2.5px;
+      padding: 8px 16px; border: 2px dashed var(--red); color: var(--ink); background: var(--white); user-select: all; word-break: break-all;
     }
-    .status-pill { display: inline-block; margin-top: 12px; font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 999px; }
-    .status-pill.ok { background: rgba(46,230,166,.12); color: var(--success); border: 1px solid rgba(46,230,166,.35); }
-    .status-pill.used { background: rgba(255,92,122,.12); color: #ff8fa3; border: 1px solid rgba(255,92,122,.35); }
-    .meta { font-size: 13px; color: var(--muted); text-align: center; margin-top: 10px; line-height: 1.5; }
-    .meta strong { color: var(--text); }
+    .status-pill { display: inline-block; margin-top: 12px; font-family: var(--f-btn); font-size: 14px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 4px 12px; }
+    .status-pill.ok { background: #e3f1e7; color: var(--success); border: 2px solid var(--success); }
+    .status-pill.used { background: var(--red); color: var(--cream); border: 2px solid var(--red); }
+    .meta { font-size: 14px; color: var(--muted); text-align: center; margin-top: 12px; line-height: 1.5; }
+    .meta strong { color: var(--ink); }
 
-    .alert { border-radius: 14px; padding: 12px 14px; font-size: 13.5px; line-height: 1.45; margin-top: 14px; }
-    .alert.error { background: rgba(255,92,122,.1); border: 1px solid rgba(255,92,122,.35); color: #ffc2cd; }
-    .alert.info { background: rgba(0,210,255,.08); border: 1px solid rgba(0,210,255,.3); color: #bdefff; }
+    .alert { padding: 12px 14px; font-size: 13.5px; line-height: 1.45; margin-top: 16px; border-left: 4px solid; }
+    .alert.error { background: #fbe9e7; border-color: var(--red); color: var(--red-dark); }
+    .alert.info { background: var(--cream-2); border-color: var(--red-warm); color: #5a3a32; }
 
     .toast {
       position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translate(-50%, 30px);
-      background: rgba(20,27,45,.95); border: var(--border); color: var(--text); padding: 12px 18px; border-radius: 14px;
-      font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; transition: all .25s ease; z-index: 50;
-      box-shadow: 0 12px 30px rgba(0,0,0,.5); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-      max-width: calc(100% - 32px); text-align: center;
+      background: var(--ink); color: var(--cream); padding: 12px 18px; font-size: 14px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: all .35s var(--ease); z-index: 50;
+      box-shadow: 4px 4px 0 var(--red); max-width: calc(100% - 32px); text-align: center;
     }
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
-    .toast.error { border-color: rgba(255,92,122,.5); }
-    .toast.success { border-color: rgba(46,230,166,.5); }
+    .toast.error { background: var(--red); box-shadow: 4px 4px 0 var(--ink); }
 
     .hidden { display: none !important; }
-    footer { text-align: center; color: rgba(148,163,196,.7); font-size: 11.5px; margin-top: 14px; line-height: 1.5; }
+    footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 18px; line-height: 1.5; }
+    footer a { color: var(--red); font-weight: 600; }
 
-    .confetti { position: fixed; top: -12px; width: 9px; height: 14px; z-index: 40; pointer-events: none; border-radius: 2px; }
+    .confetti { position: fixed; top: -12px; width: 9px; height: 14px; z-index: 40; pointer-events: none; }
     @keyframes fall { to { transform: translate3d(var(--dx), 110vh, 0) rotate(var(--rot)); opacity: .9; } }
-    .screen { animation: fadeIn .35s ease; }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-    @media (prefers-reduced-motion: reduce) {
-      .screen, .spin-btn:not(:disabled) { animation: none; }
-    }
+    .screen { animation: rise .5s var(--ease); }
+    @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .screen, .spin-btn:not(:disabled) { animation: none; } }
   </style>
 </head>
 <body>
   <main class="app">
+    <div class="topbar" id="topbar">Carnival special · Spin &amp; win</div>
     <div class="card">
       <header class="top">
         <div class="brand">
-          <div class="brand-logo">🎡</div>
           <div>
-            <h1 id="eventName">Carnival</h1>
-            <small>Spin the Wheel</small>
+            <img class="brand-logo" id="brandLogo" alt="OliOhh" />
+            <span class="brand-word hidden" id="brandWord">OliOhh</span>
+            <small id="eventName">Carnival · Spin the Wheel</small>
           </div>
         </div>
         <div class="user-chip hidden" id="userChip">
@@ -270,6 +275,7 @@
           <div class="pointer" aria-hidden="true"></div>
           <canvas id="wheel" role="img" aria-label="Prize wheel"></canvas>
         </div>
+        <div class="ribbon" aria-hidden="true">Spin the wheel!</div>
         <button class="btn spin-btn" type="button" id="spinBtn">Spin now</button>
         <div class="hint center" id="spinHint">Good luck, <span id="spinName"></span>!</div>
         <div class="alert error hidden" id="spinError"></div>
@@ -284,18 +290,25 @@
         <div class="prize-box">
           <div class="lbl">You won</div>
           <div class="prize" id="resultPrize"></div>
-          <div class="lbl" style="margin-bottom:8px">Your coupon code</div>
-          <div class="coupon" id="resultCoupon"></div>
-          <div><span class="status-pill ok" id="resultStatus">Valid · Not yet redeemed</span></div>
+          <div id="couponWrap">
+            <div class="lbl" style="margin-bottom:8px">Your coupon code</div>
+            <div class="coupon" id="resultCoupon"></div>
+            <div><span class="status-pill ok" id="resultStatus">Valid · Not yet redeemed</span></div>
+          </div>
+          <div id="noWinWrap" class="hidden">
+            <p class="lead" style="margin:0">Thanks for playing! Treat yourself to some Oli Ohh pasta at <a href="https://www.oliohh.in" target="_blank" rel="noopener" style="color:var(--red);font-weight:700">oliohh.in</a>.</p>
+          </div>
         </div>
         <div class="meta" id="resultMeta"></div>
 
+        <div id="winActions">
         <a class="btn whatsapp" id="waBtn" href="#" target="_blank" rel="noopener">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.5 14.4c-.3-.1-1.7-.8-2-.9-.3-.1-.5-.1-.7.1-.2.3-.8.9-.9 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.4-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.7-.7 2-1.4.2-.7.2-1.2.2-1.4-.1-.1-.3-.2-.6-.3zM12 21.8c-1.8 0-3.5-.5-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4C2.7 15.6 2.2 13.8 2.2 12 2.2 6.6 6.6 2.2 12 2.2c2.6 0 5.1 1 6.9 2.9 1.8 1.8 2.9 4.3 2.9 6.9 0 5.4-4.4 9.8-9.8 9.8zM20.5 3.5C18.2 1.2 15.2 0 12 0 5.4 0 0 5.4 0 12c0 2.1.6 4.2 1.6 6L0 24l6.2-1.6c1.8 1 3.8 1.5 5.8 1.5 6.6 0 12-5.4 12-12 0-3.2-1.2-6.2-3.5-8.4z"/></svg>
           Save Coupon on WhatsApp
         </a>
         <button class="btn secondary" type="button" id="copyBtn">📋 Copy Coupon Code</button>
-        <div class="alert info">Show this screen or your WhatsApp message at the prize counter. Staff can also find your coupon by your mobile number.</div>
+        <div class="alert info" id="challengeNote"></div>
+        </div>
       </section>
 
       <!-- PHONE ALREADY USED -->
@@ -314,7 +327,7 @@
         <button class="btn secondary" type="button" id="takenBackBtn">Entered the wrong number?</button>
       </section>
     </div>
-    <footer id="footerText">One spin per person · Prizes subject to availability</footer>
+    <footer id="footerText">One spin per person · Prizes subject to availability<br /><a href="https://www.oliohh.in" target="_blank" rel="noopener">oliohh.in</a></footer>
   </main>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -326,6 +339,10 @@
 
     // Event name shown in the header and WhatsApp message.
     const EVENT_NAME = 'Oliohh Carnival';
+
+    // Brand logo (from the oliohh.in Shopify store). If it fails to load,
+    // the page falls back to the word "OliOhh" in the brand font.
+    const BRAND_LOGO_URL = 'https://cdn.shopify.com/s/files/1/0824/1083/2115/files/OLI_GRID-29.png?v=1776072959&width=600';
 
     // Neon Console → your project → Auth (Better Auth) → "Auth URL".
     // Looks like: https://ep-xxxx.neonauth.<region>.aws.neon.tech/neondb/auth
@@ -342,21 +359,28 @@
     // Wheel animation length (ms). The result is saved the instant SPIN NOW is tapped.
     const SPIN_DURATION_MS = 4500;
 
-    // Wheel segments, drawn clockwise starting at the top pointer.
+    // Wheel segments, drawn clockwise starting at the top pointer
+    // (matches the Oli Ohh wheel artwork). Several segments can share one
+    // prize `id` (e.g. the five "Better luck next time" slices); the wheel
+    // lands on one of them at random.
     // `id` MUST match a row in public.carnival_prizes (see schema.sql).
-    // Labels/colors here are cosmetic only: the WINNER and the real
-    // probability (`weight`) and stock are decided by Postgres, so editing
-    // this file cannot change the odds. `weight` below is informational
-    // (keep it in sync with schema.sql so staff see the same numbers).
+    // Labels/colours here are cosmetic only: the WINNER, the probability
+    // (`weight`) and the stock are decided by Postgres, so editing this
+    // file cannot change the odds. `win: false` = no prize, no coupon shown.
+    const C = { red: '#b93c2c', cream: '#fdf3e1', blue: '#3b5ba5', orange: '#f6a01e', rose: '#c9645a', pink: '#ff958a', ink: '#2a1410' };
     const PRIZES = [
-      { id: 'grand_prize',  label: 'Smart Watch',       color: '#f7b733', text: '#1a1200', weight: 1  },
-      { id: 'voucher_500',  label: '₹500 Voucher',      color: '#3a7bd5', text: '#ffffff', weight: 4  },
-      { id: 'free_ride',    label: 'Free Ride Pass',    color: '#0f1c33', text: '#00d2ff', weight: 20 },
-      { id: 'voucher_100',  label: '₹100 Voucher',      color: '#00a8cc', text: '#ffffff', weight: 12 },
-      { id: 'snack_combo',  label: 'Snack Combo',       color: '#1b2a4a', text: '#e6f6ff', weight: 18 },
-      { id: 'keychain',     label: 'Oliohh Keychain',   color: '#6a5af9', text: '#ffffff', weight: 10 },
-      { id: 'discount_10',  label: '10% Off Any Stall', color: '#12233f', text: '#7fe7ff', weight: 25 },
-      { id: 'mystery_gift', label: 'Mystery Gift',      color: '#e0457b', text: '#ffffff', weight: 10 },
+      { id: 'free_packet',    tagline: 'Lucky you!',        label: 'Win a free\nOli Ohh\npasta packet',              color: C.red,    text: C.cream },
+      { id: 'better_luck',    tagline: 'Ohh no!',           label: 'Better luck\nnext time',                        color: C.cream,  text: C.red, win: false },
+      { id: 'pushups_packet', tagline: 'Drop & give 50',    label: '50 push-ups\n= free Oli Ohh\npasta packet',     color: C.blue,   text: C.cream },
+      { id: 'better_luck',    tagline: 'Ohh no!',           label: 'Better luck\nnext time',                        color: C.cream,  text: C.red, win: false },
+      { id: 'reel_packet',    tagline: 'Lights, camera...', label: 'Reel + story\n= free Oli Ohh\npasta packet',    color: C.orange, text: C.ink },
+      { id: 'better_luck',    tagline: 'Ohh no!',           label: 'Better luck\nnext time',                        color: C.cream,  text: C.red, win: false },
+      { id: 'pic_packet',     tagline: 'Say cheese!',       label: 'Post a pic\nwith Oli Ohh\n= free Oli Ohh\npasta packet', color: C.rose, text: C.cream },
+      { id: 'better_luck',    tagline: 'Ohh no!',           label: 'Better luck\nnext time',                        color: C.cream,  text: C.red, win: false },
+      { id: 'off10_online',   tagline: 'Shop online',       label: '10% off\non oliohh.in',                         color: C.pink,   text: C.ink },
+      { id: 'better_luck',    tagline: 'Ohh no!',           label: 'Better luck\nnext time',                        color: C.cream,  text: C.red, win: false },
+      { id: 'bogo',           tagline: 'Double the pasta!', label: 'Buy 1\nget 1 free',                             color: C.blue,   text: C.cream },
+      { id: 'off10_code',     tagline: 'Code for you!',     label: '10% off\ncoupon code',                          color: C.orange, text: C.ink },
     ];
 
     // Pinned SDK version (loaded from a CDN; the second URL is a fallback).
@@ -477,91 +501,124 @@
         draw(performance.now());
       }
 
-      function wrapLabel(text, maxWidth) {
-        const words = text.split(' ');
-        const lines = [];
-        let line = '';
-        for (const w of words) {
-          const test = line ? line + ' ' + w : w;
-          if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = w; }
-          else line = test;
+      function fitFont(lines, family, weight, size, maxW) {
+        let s = size;
+        for (let guard = 0; guard < 12; guard++) {
+          ctx.font = `${weight} ${s}px ${family}`;
+          if (lines.every((l) => ctx.measureText(l).width <= maxW)) break;
+          s *= 0.92;
         }
-        if (line) lines.push(line);
-        return lines.slice(0, 2);
+        return s;
       }
 
       function draw(now) {
         if (!size) return;
         const W = size, R = W / 2, cx = R, cy = R;
-        const rimW = Math.max(10, W * 0.045);
-        const r = R - rimW - 2;
+        const rOuter = R - 2;              // cream outer edge
+        const rCheckOut = R * 0.955;       // checker band
+        const rCheckIn = R * 0.895;
+        const r = rCheckIn - 1;            // segment radius
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, W, W);
 
-        // Outer glow + rim
+        // Shadow + outer cream ring with a dark outline
         ctx.save();
-        ctx.beginPath(); ctx.arc(cx, cy, R - 2, 0, TAU);
-        const rimGrad = ctx.createLinearGradient(0, 0, W, W);
-        rimGrad.addColorStop(0, '#00d2ff'); rimGrad.addColorStop(1, '#3a7bd5');
-        ctx.fillStyle = rimGrad;
-        ctx.shadowColor = 'rgba(0,210,255,.55)'; ctx.shadowBlur = 22;
+        ctx.beginPath(); ctx.arc(cx, cy, rOuter, 0, TAU);
+        ctx.fillStyle = '#fbefd9';
+        ctx.shadowColor = 'rgba(120,4,6,.28)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 4;
         ctx.fill();
         ctx.restore();
+        ctx.beginPath(); ctx.arc(cx, cy, rOuter, 0, TAU);
+        ctx.lineWidth = 2; ctx.strokeStyle = '#3a1a12'; ctx.stroke();
 
-        // Segments
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(angle);
+
+        // Checkered rim (rotates with the wheel)
+        const checks = 96;
+        for (let i = 0; i < checks; i++) {
+          const a0 = (i / checks) * TAU, a1 = ((i + 1) / checks) * TAU;
+          ctx.beginPath();
+          ctx.arc(0, 0, rCheckOut, a0, a1);
+          ctx.arc(0, 0, rCheckIn, a1, a0, true);
+          ctx.closePath();
+          ctx.fillStyle = i % 2 ? '#fbefd9' : '#b93c2c';
+          ctx.fill();
+        }
+        ctx.lineWidth = 1.5; ctx.strokeStyle = '#3a1a12';
+        ctx.beginPath(); ctx.arc(0, 0, rCheckOut, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, rCheckIn, 0, TAU); ctx.stroke();
+
+        // Segments
         for (let i = 0; i < n; i++) {
           const start = -Math.PI / 2 + i * seg;
           const p = PRIZES[i];
           ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, start, start + seg); ctx.closePath();
-          const g = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r);
-          g.addColorStop(0, shade(p.color, 0.18)); g.addColorStop(1, p.color);
-          ctx.fillStyle = g; ctx.fill();
-          ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.fillStyle = p.color; ctx.fill();
+          ctx.strokeStyle = 'rgba(58,26,18,.35)'; ctx.lineWidth = 1; ctx.stroke();
 
-          // Label
+          // Text: script tagline + condensed uppercase lines, laid along the radius
           ctx.save();
           ctx.rotate(start + seg / 2);
-          ctx.fillStyle = p.text || '#fff';
-          const fs = Math.max(10, Math.min(15, W * 0.042));
-          ctx.font = `800 ${fs}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
-          ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-          ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 3;
-          const lines = wrapLabel(p.label, r * 0.58);
-          const lh = fs * 1.15;
-          lines.forEach((ln, k) => ctx.fillText(ln, r - 14, (k - (lines.length - 1) / 2) * lh));
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          const main = p.label.toUpperCase().split('\n');
+          const maxW = r * 0.5;
+          const fsMain = fitFont(main, `"Barlow Condensed", "Arial Narrow", sans-serif`, 700, r * 0.068, maxW);
+          const fsTag = fitFont([p.tagline || ''], '"Yellowtail", "Brush Script MT", cursive', 400, fsMain * 1.08, maxW);
+          const lines = [];
+          if (p.tagline) lines.push({ t: p.tagline, f: `400 ${fsTag}px "Yellowtail", "Brush Script MT", cursive`, h: fsTag * 1.05 });
+          for (const t of main) lines.push({ t, f: `700 ${fsMain}px "Barlow Condensed", "Arial Narrow", sans-serif`, h: fsMain * 1.0 });
+          const total = lines.reduce((s, l) => s + l.h, 0);
+          let y = -total / 2;
+          const x = r * 0.6;
+          ctx.fillStyle = p.text;
+          for (const l of lines) {
+            ctx.font = l.f;
+            ctx.fillText(l.t, x, y + l.h / 2);
+            y += l.h;
+          }
           ctx.restore();
+        }
+
+        // Brass studs on the rim at every segment boundary
+        const studR = Math.max(3, R * 0.034);
+        const studAt = (rCheckOut + rCheckIn) / 2;
+        for (let i = 0; i < n; i++) {
+          const a = -Math.PI / 2 + i * seg;
+          const sx = Math.cos(a) * studAt, sy = Math.sin(a) * studAt;
+          const sg = ctx.createRadialGradient(sx - studR * 0.35, sy - studR * 0.35, studR * 0.1, sx, sy, studR);
+          sg.addColorStop(0, '#fff1dc'); sg.addColorStop(0.55, '#dcbf9b'); sg.addColorStop(1, '#a07a55');
+          ctx.beginPath(); ctx.arc(sx, sy, studR, 0, TAU);
+          ctx.fillStyle = sg; ctx.fill();
+          ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(58,26,18,.5)'; ctx.stroke();
         }
         ctx.restore();
 
-        // Bulbs on rim (marquee chase)
-        const bulbs = 24;
-        const phase = Math.floor(now / (mode === 'free' || mode === 'ease' ? 90 : 420)) % 2;
-        for (let i = 0; i < bulbs; i++) {
-          const a = (i / bulbs) * TAU;
-          const bx = cx + Math.cos(a) * (R - rimW / 2 - 2);
-          const by = cy + Math.sin(a) * (R - rimW / 2 - 2);
-          const on = (i % 2) === phase;
-          ctx.beginPath(); ctx.arc(bx, by, Math.max(2.2, rimW * 0.22), 0, TAU);
-          ctx.fillStyle = on ? '#fffbe6' : 'rgba(9,13,22,.55)';
-          if (on) { ctx.shadowColor = '#ffe9a6'; ctx.shadowBlur = 10; } else { ctx.shadowBlur = 0; }
-          ctx.fill();
-        }
-        ctx.shadowBlur = 0;
-
-        // Hub
-        const hubR = r * 0.17;
-        const hub = ctx.createLinearGradient(cx - hubR, cy - hubR, cx + hubR, cy + hubR);
-        hub.addColorStop(0, '#141b2d'); hub.addColorStop(1, '#090d16');
+        // Centre hub (does not rotate)
+        const hubR = r * 0.27;
+        ctx.save();
         ctx.beginPath(); ctx.arc(cx, cy, hubR, 0, TAU);
-        ctx.fillStyle = hub; ctx.fill();
-        ctx.lineWidth = 3; ctx.strokeStyle = '#00d2ff'; ctx.stroke();
-        ctx.fillStyle = '#00d2ff';
-        ctx.font = `900 ${Math.max(10, hubR * 0.5)}px system-ui, sans-serif`;
+        ctx.fillStyle = '#fbefd9';
+        ctx.shadowColor = 'rgba(58,26,18,.3)'; ctx.shadowBlur = 8;
+        ctx.fill();
+        ctx.restore();
+        ctx.beginPath(); ctx.arc(cx, cy, hubR, 0, TAU);
+        ctx.lineWidth = Math.max(4, hubR * 0.1); ctx.strokeStyle = '#b93c2c'; ctx.stroke();
+        ctx.save();
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath(); ctx.arc(cx, cy, hubR * 0.8, 0, TAU);
+        ctx.lineWidth = 1; ctx.strokeStyle = '#b93c2c'; ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = '#a42325';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('SPIN', cx, cy + 1);
+        ctx.font = `${hubR * 0.36}px "Caprasimo", Georgia, serif`;
+        ctx.fillText('Oli Ohh', cx, cy - hubR * 0.22);
+        ctx.beginPath(); ctx.arc(cx, cy + hubR * 0.12, hubR * 0.1, 0, TAU);
+        ctx.lineWidth = hubR * 0.07; ctx.strokeStyle = '#a42325'; ctx.stroke();
+        ctx.font = `700 ${hubR * 0.17}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+        const spinning = mode === 'free' || mode === 'ease';
+        ctx.fillText(spinning ? 'GOOD LUCK!' : 'SPIN ME!', cx, cy + hubR * 0.5);
       }
 
       function shade(hex, amt) {
@@ -629,6 +686,7 @@
           requestAnimationFrame(() => { resize(); raf = requestAnimationFrame(frame); });
         },
         stop() { running = false; cancelAnimationFrame(raf); },
+        redraw() { resize(); },
         reset() { mode = 'idle'; vel = 0; ease = null; pending = null; },
         // Starts the fast free-spin immediately (before the server answers).
         kick() { mode = 'free'; vel = Math.max(vel, IDLE_VEL); spinStart = performance.now(); },
@@ -636,14 +694,17 @@
         landOn(index) { return new Promise((resolve) => { pending = { index, resolve }; }); },
         // Used when the spin failed: decelerate back to idle.
         abort() { mode = 'idle'; vel = 0; pending = null; },
-        indexOf(prizeId) { return PRIZES.findIndex((p) => p.id === prizeId); },
+        indexOf(prizeId) {
+          const hits = PRIZES.map((p, i) => (p.id === prizeId ? i : -1)).filter((i) => i >= 0);
+          return hits.length ? hits[Math.floor(Math.random() * hits.length)] : -1;
+        },
       };
     })();
 
     // ---------------------------------------------------------------- confetti
     function confetti() {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const colors = ['#00d2ff', '#3a7bd5', '#ffd166', '#2ee6a6', '#e0457b', '#ffffff'];
+      const colors = ['#a42325', '#b93c2c', '#e3a72f', '#f7f5e3', '#780406', '#e8d5c7'];
       for (let i = 0; i < 90; i++) {
         const el = document.createElement('div');
         el.className = 'confetti';
@@ -658,8 +719,21 @@
     }
 
     // ---------------------------------------------------------------- results
+    const CHALLENGE_NOTES = {
+      pushups_packet: 'Do your 50 push-ups at the Oli Ohh stall, then show this coupon to collect your free pasta packet.',
+      reel_packet: 'Post a reel + story featuring Oli Ohh, show it at the stall with this coupon, and collect your free pasta packet.',
+      pic_packet: 'Post a pic with Oli Ohh, show it at the stall with this coupon, and collect your free pasta packet.',
+      off10_online: 'Use this code at checkout on oliohh.in, or show it at the stall.',
+    };
     function showResult(row, { fresh = false } = {}) {
-      $('resultTitle').textContent = fresh ? '🎉 Congratulations!' : '👋 Welcome back!';
+      const seg = PRIZES.find((p) => p.id === row.prize_id);
+      const won = !(seg && seg.win === false);
+      $('couponWrap').classList.toggle('hidden', !won);
+      $('winActions').classList.toggle('hidden', !won);
+      $('noWinWrap').classList.toggle('hidden', won);
+      $('challengeNote').textContent = CHALLENGE_NOTES[row.prize_id] || 'Show this screen or your WhatsApp message at the Oli Ohh stall. Staff can also find your coupon by your mobile number.';
+      document.querySelector('#screen-result .prize-box .lbl').textContent = won ? 'You won' : 'The wheel says';
+      $('resultTitle').textContent = !won ? 'Ohh no!' : fresh ? '🎉 Lucky you!' : '👋 Welcome back!';
       $('resultPrize').textContent = row.prize_label;
       $('resultCoupon').textContent = row.coupon_code;
       const st = $('resultStatus');
@@ -686,7 +760,7 @@
       $('waBtn').href = `https://wa.me/91${row.phone}?text=${encodeURIComponent(msg)}`;
       $('copyBtn').onclick = () => copyText(row.coupon_code);
       show('result');
-      if (fresh) { confetti(); navigator.vibrate?.([80, 60, 120]); }
+      if (fresh && won) { confetti(); navigator.vibrate?.([80, 60, 120]); }
     }
 
     function showPhoneTaken(info) {
@@ -935,7 +1009,11 @@
 
     async function boot() {
       document.title = `${EVENT_NAME} · Spin the Wheel`;
-      $('eventName').textContent = EVENT_NAME;
+      $('eventName').textContent = `${EVENT_NAME.replace(/^oliohh\s*/i, '') || 'Carnival'} · Spin the Wheel`;
+      const logo = $('brandLogo');
+      logo.onerror = () => { logo.classList.add('hidden'); $('brandWord').classList.remove('hidden'); };
+      logo.src = BRAND_LOGO_URL;
+      document.fonts?.ready.then(() => wheel.redraw());
       setLoading('Loading…');
 
       if (NEON_AUTH_URL.includes('ep-your-endpoint') || NEON_DATA_API_URL.includes('ep-your-endpoint')) {

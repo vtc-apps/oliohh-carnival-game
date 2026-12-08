@@ -41,28 +41,36 @@ CREATE TABLE IF NOT EXISTS public.carnival_prizes (
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
 
--- Seed / update the prize table.
+ALTER TABLE public.carnival_prizes ADD COLUMN IF NOT EXISTS is_win boolean NOT NULL DEFAULT true;
+
+-- Seed / update the prize table (matches the Oli Ohh wheel artwork).
 --   weight    : relative chance. Probability = weight / sum(weights of prizes still in stock).
+--               These weights add up to 100, so each one reads as a percentage.
 --   remaining : how many of this prize can still be given out (NULL = unlimited).
+--   is_win    : false = "Better luck next time" (no coupon to redeem).
 --   Keep at least one unlimited (remaining = NULL) prize so the wheel
 --   never runs dry.
-INSERT INTO public.carnival_prizes (id, label, weight, remaining, active, sort_order) VALUES
-  ('grand_prize',  'Smart Watch',          1,    5,   true, 1),
-  ('voucher_500',  '₹500 Voucher',         4,   40,   true, 2),
-  ('free_ride',    'Free Ride Pass',      20, NULL,   true, 3),
-  ('voucher_100',  '₹100 Voucher',        12,  250,   true, 4),
-  ('snack_combo',  'Snack Combo',         18, NULL,   true, 5),
-  ('keychain',     'Oliohh Keychain',     10,  400,   true, 6),
-  ('discount_10',  '10% Off Any Stall',   25, NULL,   true, 7),
-  ('mystery_gift', 'Mystery Gift',        10,  300,   true, 8)
+INSERT INTO public.carnival_prizes (id, label, weight, remaining, is_win, active, sort_order) VALUES
+  ('free_packet',    'Free Oli Ohh pasta packet',                    6,   60, true,  true, 1),
+  ('pushups_packet', '50 push-ups = free Oli Ohh pasta packet',      8,  100, true,  true, 2),
+  ('reel_packet',    'Reel + story = free Oli Ohh pasta packet',    10,  150, true,  true, 3),
+  ('pic_packet',     'Post a pic = free Oli Ohh pasta packet',      10,  150, true,  true, 4),
+  ('bogo',           'Buy 1 get 1 free',                             8,  100, true,  true, 5),
+  ('off10_online',   '10% off on oliohh.in',                        14, NULL, true,  true, 6),
+  ('off10_code',     '10% off coupon code',                         14, NULL, true,  true, 7),
+  ('better_luck',    'Better luck next time',                       30, NULL, false, true, 8)
 ON CONFLICT (id) DO UPDATE
   SET label      = EXCLUDED.label,
       weight     = EXCLUDED.weight,
+      is_win     = EXCLUDED.is_win,
       active     = EXCLUDED.active,
       sort_order = EXCLUDED.sort_order,
       updated_at = now();
+-- Retire prizes from the first draft of the wheel (kept for history).
+UPDATE public.carnival_prizes SET active = false, updated_at = now()
+ WHERE id IN ('grand_prize','voucher_500','free_ride','voucher_100','snack_combo','keychain','discount_10','mystery_gift');
 -- To top up stock later, run e.g.:
---   UPDATE public.carnival_prizes SET remaining = remaining + 5 WHERE id = 'grand_prize';
+--   UPDATE public.carnival_prizes SET remaining = remaining + 20 WHERE id = 'free_packet';
 
 -- ---------------------------------------------------------------------
 -- 2. SPINS (one row per winner; uniqueness enforces 1 spin per user
@@ -512,7 +520,8 @@ BEGIN
     RETURN jsonb_build_object('status', 'not_found');
   END IF;
 
-  RETURN jsonb_build_object('status', 'found', 'spin', to_jsonb(r) - 'user_id');
+  RETURN jsonb_build_object('status', 'found', 'spin', to_jsonb(r) - 'user_id'
+           || jsonb_build_object('is_win', coalesce((SELECT is_win FROM carnival_prizes WHERE id = r.prize_id), true)));
 END;
 $$;
 
@@ -542,6 +551,11 @@ BEGIN
     v_staff := NULL;
   END;
   v_staff := coalesce(v_staff, auth.user_id());
+
+  SELECT * INTO r FROM carnival_spins WHERE coupon_code = v_code;
+  IF FOUND AND NOT coalesce((SELECT is_win FROM carnival_prizes WHERE id = r.prize_id), true) THEN
+    RETURN jsonb_build_object('status', 'no_prize', 'spin', to_jsonb(r) - 'user_id' || jsonb_build_object('is_win', false));
+  END IF;
 
   UPDATE carnival_spins
      SET redeemed = true, redeemed_at = now(), redeemed_by = v_staff
