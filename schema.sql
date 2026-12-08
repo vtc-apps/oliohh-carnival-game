@@ -98,6 +98,26 @@ CREATE TABLE IF NOT EXISTS public.carnival_spins (
 
 CREATE INDEX IF NOT EXISTS carnival_spins_created_at_idx ON public.carnival_spins (created_at DESC);
 
+-- Device marker: a random ID the browser keeps (localStorage + cookie).
+-- Used to stop a second account from spinning on the same phone.
+ALTER TABLE public.carnival_spins ADD COLUMN IF NOT EXISTS device_id text;
+CREATE INDEX IF NOT EXISTS carnival_spins_device_idx ON public.carnival_spins (device_id) WHERE device_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------
+-- 2b. PLAYERS: name + mobile captured at sign-up (before any spin), so
+--     you have every registration even if the person never spins.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.carnival_players (
+  user_id     text PRIMARY KEY,
+  email       text,
+  full_name   text NOT NULL CHECK (char_length(full_name) BETWEEN 2 AND 80),
+  phone       text NOT NULL CHECK (phone ~ '^[6-9][0-9]{9}$'),
+  device_id   text,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS carnival_players_phone_idx ON public.carnival_players (phone);
+
 -- ---------------------------------------------------------------------
 -- 3. STAFF PIN + brute-force protection
 -- ---------------------------------------------------------------------
@@ -127,6 +147,7 @@ REVOKE ALL ON public.carnival_prizes         FROM PUBLIC, authenticated, anonymo
 REVOKE ALL ON public.carnival_spins          FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_staff_config   FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_staff_attempts FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON public.carnival_players        FROM PUBLIC, authenticated, anonymous;
 
 GRANT USAGE ON SCHEMA public TO authenticated;
 -- Customers may read (only) their own spin row; RLS below narrows it.
@@ -139,6 +160,7 @@ ALTER TABLE public.carnival_prizes         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.carnival_spins          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.carnival_staff_config   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.carnival_staff_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.carnival_players        ENABLE ROW LEVEL SECURITY;
 -- carnival_prizes / staff tables: RLS on with no policies = no direct
 -- API access at all. Only the SECURITY DEFINER functions touch them.
 
@@ -356,7 +378,8 @@ $$;
 --       status = 'won'          -> new spin saved
 --       status = 'already_spun' -> this account already has a spin (row returned)
 --       status = 'phone_taken'  -> phone used by another account (masked info)
-CREATE OR REPLACE FUNCTION public.carnival_claim_spin(p_full_name text, p_phone text)
+DROP FUNCTION IF EXISTS public.carnival_claim_spin(text, text);
+CREATE OR REPLACE FUNCTION public.carnival_claim_spin(p_full_name text, p_phone text, p_device_id text DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -368,6 +391,7 @@ DECLARE
   v_email   text;
   v_name    text := btrim(regexp_replace(coalesce(p_full_name, ''), '\s+', ' ', 'g'));
   v_phone   text := carnival_normalize_phone(p_phone);
+  v_device  text := CASE WHEN p_device_id ~ '^[0-9a-f-]{36}$' THEN p_device_id END;
   v_total   bigint;
   v_pick    double precision;
   v_prize   carnival_prizes%ROWTYPE;
@@ -389,10 +413,27 @@ BEGIN
   -- (double taps, two tabs) so only one can ever reach the draw.
   PERFORM pg_advisory_xact_lock(hashtextextended('carnival_user:' || v_uid, 0));
   PERFORM pg_advisory_xact_lock(hashtextextended('carnival_phone:' || v_phone, 0));
+  IF v_device IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('carnival_device:' || v_device, 0));
+  END IF;
 
   SELECT * INTO r FROM carnival_spins WHERE user_id = v_uid;
   IF FOUND THEN
-    RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' || jsonb_build_object('status', 'already_spun');
+    RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' - 'device_id' || jsonb_build_object('status', 'already_spun');
+  END IF;
+
+  -- One spin per device: another account already spun on this browser.
+  IF v_device IS NOT NULL THEN
+    SELECT * INTO r FROM carnival_spins WHERE device_id = v_device ORDER BY created_at LIMIT 1;
+    IF FOUND THEN
+      RETURN jsonb_build_object(
+        'status',      'device_used',
+        'prize_id',    r.prize_id,
+        'prize_label', r.prize_label,
+        'coupon_code', carnival_mask_coupon(r.coupon_code),
+        'redeemed',    r.redeemed
+      );
+    END IF;
   END IF;
 
   SELECT * INTO r FROM carnival_spins WHERE phone = v_phone;
@@ -450,8 +491,8 @@ BEGIN
     v_try := v_try + 1;
     v_coupon := carnival_random_coupon();
     BEGIN
-      INSERT INTO carnival_spins (user_id, email, full_name, phone, prize_id, prize_label, coupon_code)
-      VALUES (v_uid, v_email, v_name, v_phone, v_prize.id, v_prize.label, v_coupon)
+      INSERT INTO carnival_spins (user_id, email, full_name, phone, prize_id, prize_label, coupon_code, device_id)
+      VALUES (v_uid, v_email, v_name, v_phone, v_prize.id, v_prize.label, v_coupon, v_device)
       RETURNING * INTO r;
       EXIT;
     EXCEPTION WHEN unique_violation THEN
@@ -463,7 +504,74 @@ BEGIN
     END;
   END LOOP;
 
-  RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' || jsonb_build_object('status', 'won');
+  RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' - 'device_id' || jsonb_build_object('status', 'won');
+END;
+$$;
+
+-- 7b-2. SIGN-UP: save name + mobile right after sign-in (before the
+--     wheel unlocks) and tell the app whether this person may spin.
+--     Returns {status}: 'ok' | 'already_spun' (+row) | 'phone_taken' |
+--     'device_used' (masked info).
+CREATE OR REPLACE FUNCTION public.carnival_register(p_full_name text, p_phone text, p_device_id text DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_uid    text := auth.user_id();
+  v_name   text := btrim(regexp_replace(coalesce(p_full_name, ''), '\s+', ' ', 'g'));
+  v_phone  text := carnival_normalize_phone(p_phone);
+  v_device text := CASE WHEN p_device_id ~ '^[0-9a-f-]{36}$' THEN p_device_id END;
+  v_email  text;
+  r        carnival_spins%ROWTYPE;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'NOT_SIGNED_IN' USING ERRCODE = '28000';
+  END IF;
+  IF char_length(v_name) < 2 OR char_length(v_name) > 80 THEN
+    RAISE EXCEPTION 'INVALID_NAME' USING ERRCODE = '22023';
+  END IF;
+  IF v_phone IS NULL THEN
+    RAISE EXCEPTION 'INVALID_PHONE' USING ERRCODE = '22023';
+  END IF;
+
+  BEGIN
+    EXECUTE 'SELECT email FROM neon_auth."user" WHERE id::text = $1' INTO v_email USING v_uid;
+  EXCEPTION WHEN OTHERS THEN
+    v_email := NULL;
+  END;
+
+  INSERT INTO carnival_players (user_id, email, full_name, phone, device_id)
+  VALUES (v_uid, v_email, v_name, v_phone, v_device)
+  ON CONFLICT (user_id) DO UPDATE
+    SET full_name = EXCLUDED.full_name, phone = EXCLUDED.phone,
+        email = coalesce(EXCLUDED.email, carnival_players.email),
+        device_id = coalesce(EXCLUDED.device_id, carnival_players.device_id),
+        updated_at = now();
+
+  SELECT * INTO r FROM carnival_spins WHERE user_id = v_uid;
+  IF FOUND THEN
+    RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' - 'device_id' || jsonb_build_object('status', 'already_spun');
+  END IF;
+
+  IF v_device IS NOT NULL THEN
+    SELECT * INTO r FROM carnival_spins WHERE device_id = v_device ORDER BY created_at LIMIT 1;
+    IF FOUND THEN
+      RETURN jsonb_build_object('status', 'device_used', 'prize_id', r.prize_id, 'prize_label', r.prize_label,
+                                'coupon_code', carnival_mask_coupon(r.coupon_code), 'redeemed', r.redeemed);
+    END IF;
+  END IF;
+
+  SELECT * INTO r FROM carnival_spins WHERE phone = v_phone;
+  IF FOUND THEN
+    RETURN jsonb_build_object('status', 'phone_taken', 'phone', v_phone, 'prize_id', r.prize_id,
+                              'prize_label', r.prize_label, 'coupon_code', carnival_mask_coupon(r.coupon_code),
+                              'redeemed', r.redeemed);
+  END IF;
+
+  RETURN jsonb_build_object('status', 'ok', 'phone', v_phone, 'full_name', v_name);
 END;
 $$;
 
@@ -587,7 +695,8 @@ REVOKE ALL ON FUNCTION public.carnival_mask_coupon(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_check_staff_pin(text)       FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_set_staff_pin(text)         FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_check_phone(text)           FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.carnival_claim_spin(text, text)      FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_claim_spin(text, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_register(text, text, text)   FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_login(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_lookup(text, text)    FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_redeem(text, text)    FROM PUBLIC;
@@ -601,7 +710,8 @@ REVOKE ALL ON FUNCTION public.carnival_check_staff_pin(text)  FROM authenticated
 REVOKE ALL ON FUNCTION public.carnival_set_staff_pin(text)    FROM authenticated, anonymous;
 
 GRANT EXECUTE ON FUNCTION public.carnival_check_phone(text)        TO authenticated;
-GRANT EXECUTE ON FUNCTION public.carnival_claim_spin(text, text)   TO authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_claim_spin(text, text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_register(text, text, text)   TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_login(text)        TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_lookup(text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_redeem(text, text) TO authenticated;
