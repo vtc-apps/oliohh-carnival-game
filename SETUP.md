@@ -1,0 +1,62 @@
+# Carnival Spin-the-Wheel · Setup checklist
+
+Files: `schema.sql`, `index.html` (customer app), `redeem.html` (staff counter).
+Stack: GitHub Pages (static) + Neon Postgres + Neon Auth (Managed Better Auth) + Neon Data API. No servers to run.
+SDK: `@neon/neon-js@0.10.2`, loaded from esm.sh with a jsDelivr fallback (checked against Neon docs dated Dec 2026).
+
+## 1. Create the Neon project
+1. At console.neon.tech, create a project in the region closest to your visitors. Use Postgres 18 or earlier, because the Data API doesn't support Postgres 19 yet.
+2. Keep the default `neondb` database and `production` branch. Auth and the Data API are both configured per branch, so do steps 2–3 on the same branch.
+
+## 2. Enable Neon Auth and the Data API
+1. **Auth → enable Managed Better Auth.**
+   - Turn on **Sign-up and Sign-in with Email** (Email OTP works through this).
+   - **Google:** enable the Google provider. Neon's shared credentials are fine for testing. For the live event, add your own Google OAuth client and paste the redirect URI Neon shows into Google Cloud Console.
+   - **Trusted domains:** add `https://<your-github-username>.github.io` (plus a custom domain if you use one). Add `http://localhost:8080` for local testing. Sign-in redirects fail for origins that aren't on this list.
+   - **Email:** for real traffic, set a custom SMTP provider. The shared sender is meant for development only.
+   - Copy the **Auth URL** (`https://ep-….neonauth.<region>.aws.neon.tech/neondb/auth`).
+2. **Postgres database → Data API → Enable.** Tick **Use Neon Auth** and **Grant public schema access**.
+   - Copy the **API URL** (`https://ep-….apirest.<region>.aws.neon.tech/neondb/rest/v1`).
+   - If you restricted CORS in the Data API settings, add your GitHub Pages origin.
+
+## 3. Run `schema.sql`
+1. Open `schema.sql` and change the staff PIN in **section 9** (`carnival_set_staff_pin('482913')`). Use 6 or more characters.
+2. Adjust the prizes in **section 1** if needed: `weight` sets the odds and `remaining` sets the stock (`NULL` means unlimited). Keep at least one unlimited prize.
+3. Paste the whole file into the Neon **SQL Editor** and run it. The script is safe to re-run.
+4. Go back to **Data API** and click **Refresh schema cache**. Do this after every schema change.
+
+## 4. Configure the two HTML files
+At the top of the `<script>` in **both** `index.html` and `redeem.html`, set:
+- `NEON_AUTH_URL` and `NEON_DATA_API_URL` to the values from step 2.
+- `EVENT_NAME`, plus `ENABLE_GOOGLE_LOGIN` and `ENABLE_EMAIL_OTP_LOGIN` if you want to hide one sign-in method.
+
+In `index.html` only, check that the `PRIZES` array `id`s match `carnival_prizes.id` in `schema.sql`. That array sets only the wheel's labels and colours. The winner, odds and stock come from the database.
+
+Test locally with `npx serve -l 8080 .` (or `python3 -m http.server 8080`) and open `http://localhost:8080`.
+
+## 5. Publish on GitHub Pages
+1. Create a repository, for example `carnival`, and push `index.html` and `redeem.html` to the root of `main`. Don't publish `schema.sql`, since it contains your PIN.
+2. In the repository, go to **Settings → Pages → Source: Deploy from a branch → `main` / root**.
+3. The site goes live at `https://<user>.github.io/carnival/`. Make sure that origin is in the Neon Auth trusted domains (step 2).
+4. Print a QR code that points to `…/carnival/` for visitors. Give booth staff `…/carnival/redeem.html`. Each staff member signs in once with Google or an email code, then enters the PIN.
+
+Before the event, do a test run. Spin once, refresh mid-spin, sign in again, try the same phone number from a second account, and redeem the coupon twice from `redeem.html`. Then clear the test rows with `DELETE FROM carnival_spins;` and restore stock with `UPDATE carnival_prizes SET remaining = …`.
+
+---
+
+### Why some of the logic lives in Postgres
+GitHub Pages serves every file publicly, so anyone can read and edit the JavaScript in their own browser. Three parts of the original brief would be bypassable if they ran in the browser, so they run in the database instead:
+
+| Brief asked for | Problem on a static site | What this build does |
+|---|---|---|
+| Weighted randomness in JS, then insert the result | Anyone could call the Data API and insert "Smart Watch" for themselves | `carnival_claim_spin()` (a SECURITY DEFINER function) picks the prize with a cryptographic RNG, checks stock, creates the coupon and inserts the row in one transaction. Customers have **no INSERT/UPDATE privilege** on the table. |
+| `STAFF_PIN` constant in `redeem.html` | "View source" would show the PIN to everyone | The PIN is stored only as a bcrypt hash in Postgres. Staff functions check it server-side, and an account is locked for 15 minutes after 5 wrong PINs. Staff must also be signed in. |
+| Staff RLS lookup/update policy | Every browser request arrives as the same `authenticated` role, and an RLS policy can't see a typed PIN | Staff lookup and redemption go through `carnival_staff_lookup()` / `carnival_staff_redeem()`. The redeem is a single conditional UPDATE, so a coupon can't be claimed twice even from two counters at once. |
+
+The RLS policies you asked for are in place: SELECT and INSERT require `auth.user_id() = user_id`. INSERT is also not granted at all, as defence in depth. `UNIQUE` constraints on `user_id`, `phone` and `coupon_code` enforce one spin per account and per phone at the database level.
+
+**Anti-cheat:** the spin is saved by the RPC call that fires the instant **SPIN NOW** is tapped. The wheel only animates toward a result the server has already stored, so refreshing mid-spin shows the saved prize.
+
+**Privacy:** if someone enters a phone number that has already been used, they see the prize but only a masked coupon (`CARNIVAL-•••7K`). This stops a stranger who knows your number from copying your coupon. The real owner sees the full code after signing in, and staff can look it up by phone.
+
+**Remaining limits:** a determined person with several email accounts *and* several SIM numbers can still spin more than once, because phone numbers aren't OTP-verified (SMS OTP costs money in India). Staff should check that the name and mobile number on the coupon match the person at the counter.

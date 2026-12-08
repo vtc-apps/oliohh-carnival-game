@@ -1,0 +1,614 @@
+-- =====================================================================
+--  Oliohh Carnival · Spin-the-Wheel · Neon Postgres setup script
+-- ---------------------------------------------------------------------
+--  Run this in the Neon SQL Editor AFTER enabling Neon Auth and the
+--  Data API on the same branch/database (the Data API creates the
+--  `authenticated` / `anonymous` roles and the auth.user_id() helper).
+--
+--  Security model (why there are functions, not just table policies):
+--  * GitHub Pages is a public static host, so anything in index.html or
+--    redeem.html can be read and modified by visitors.
+--  * Therefore the browser is NEVER trusted to pick a prize, generate a
+--    coupon, or mark a coupon redeemed. Those happen inside the
+--    SECURITY DEFINER functions below, which run in Postgres and are
+--    called through the Data API (`client.rpc(...)`).
+--  * Customers can only SELECT their own row (RLS). They have no direct
+--    INSERT/UPDATE/DELETE privilege on carnival_spins.
+--  * Staff PIN is stored as a bcrypt hash in the database and checked
+--    server-side, with per-account lockout after repeated wrong PINs.
+--
+--  The script is idempotent: you can run it again to apply changes.
+--  Re-running does NOT reset spins or prize stock that already exist
+--  (prize rows are upserted: labels/colors/weights update, remaining
+--  stock is only set on first insert).
+-- =====================================================================
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- ---------------------------------------------------------------------
+-- 1. PRIZES (server-side source of truth for weights and stock)
+--    The `id` values MUST match the `id` values in the PRIZES array at
+--    the top of index.html (that array controls only wheel labels and
+--    colors; it has no say in who wins what).
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.carnival_prizes (
+  id          text PRIMARY KEY CHECK (id ~ '^[a-z0-9_]{2,40}$'),
+  label       text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 60),
+  weight      integer NOT NULL CHECK (weight >= 0),          -- relative probability
+  remaining   integer CHECK (remaining IS NULL OR remaining >= 0), -- NULL = unlimited
+  active      boolean NOT NULL DEFAULT true,
+  sort_order  integer NOT NULL DEFAULT 0,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- Seed / update the prize table.
+--   weight    : relative chance. Probability = weight / sum(weights of prizes still in stock).
+--   remaining : how many of this prize can still be given out (NULL = unlimited).
+--   Keep at least one unlimited (remaining = NULL) prize so the wheel
+--   never runs dry.
+INSERT INTO public.carnival_prizes (id, label, weight, remaining, active, sort_order) VALUES
+  ('grand_prize',  'Smart Watch',          1,    5,   true, 1),
+  ('voucher_500',  '₹500 Voucher',         4,   40,   true, 2),
+  ('free_ride',    'Free Ride Pass',      20, NULL,   true, 3),
+  ('voucher_100',  '₹100 Voucher',        12,  250,   true, 4),
+  ('snack_combo',  'Snack Combo',         18, NULL,   true, 5),
+  ('keychain',     'Oliohh Keychain',     10,  400,   true, 6),
+  ('discount_10',  '10% Off Any Stall',   25, NULL,   true, 7),
+  ('mystery_gift', 'Mystery Gift',        10,  300,   true, 8)
+ON CONFLICT (id) DO UPDATE
+  SET label      = EXCLUDED.label,
+      weight     = EXCLUDED.weight,
+      active     = EXCLUDED.active,
+      sort_order = EXCLUDED.sort_order,
+      updated_at = now();
+-- To top up stock later, run e.g.:
+--   UPDATE public.carnival_prizes SET remaining = remaining + 5 WHERE id = 'grand_prize';
+
+-- ---------------------------------------------------------------------
+-- 2. SPINS (one row per winner; uniqueness enforces 1 spin per user
+--    AND 1 spin per phone number)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.carnival_spins (
+  id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id      text NOT NULL DEFAULT (auth.user_id()),
+  email        text,
+  full_name    text NOT NULL CHECK (char_length(full_name) BETWEEN 2 AND 80),
+  phone        text NOT NULL CHECK (phone ~ '^[6-9][0-9]{9}$'),
+  prize_id     text NOT NULL REFERENCES public.carnival_prizes (id),
+  prize_label  text NOT NULL,
+  coupon_code  text NOT NULL CHECK (coupon_code ~ '^CARNIVAL-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$'),
+  redeemed     boolean NOT NULL DEFAULT false,
+  redeemed_at  timestamptz,
+  redeemed_by  text,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT carnival_spins_user_id_key     UNIQUE (user_id),
+  CONSTRAINT carnival_spins_phone_key       UNIQUE (phone),
+  CONSTRAINT carnival_spins_coupon_code_key UNIQUE (coupon_code),
+  CONSTRAINT carnival_spins_redeemed_consistency
+    CHECK ((redeemed AND redeemed_at IS NOT NULL) OR (NOT redeemed AND redeemed_at IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS carnival_spins_created_at_idx ON public.carnival_spins (created_at DESC);
+
+-- ---------------------------------------------------------------------
+-- 3. STAFF PIN + brute-force protection
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.carnival_staff_config (
+  id          boolean PRIMARY KEY DEFAULT true CHECK (id),  -- single-row table
+  pin_hash    text NOT NULL,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.carnival_staff_attempts (
+  id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id       text NOT NULL,
+  success       boolean NOT NULL,
+  attempted_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS carnival_staff_attempts_user_idx
+  ON public.carnival_staff_attempts (user_id, attempted_at DESC);
+
+-- ---------------------------------------------------------------------
+-- 4. PRIVILEGES
+--    The Data API's "Grant public schema access" option gives the
+--    `authenticated` role full CRUD on every public table (including
+--    future ones). Undo that for these tables and grant only what the
+--    browser genuinely needs.
+-- ---------------------------------------------------------------------
+REVOKE ALL ON public.carnival_prizes         FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON public.carnival_spins          FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON public.carnival_staff_config   FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON public.carnival_staff_attempts FROM PUBLIC, authenticated, anonymous;
+
+GRANT USAGE ON SCHEMA public TO authenticated;
+-- Customers may read (only) their own spin row; RLS below narrows it.
+GRANT SELECT ON public.carnival_spins TO authenticated;
+
+-- ---------------------------------------------------------------------
+-- 5. ROW-LEVEL SECURITY
+-- ---------------------------------------------------------------------
+ALTER TABLE public.carnival_prizes         ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.carnival_spins          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.carnival_staff_config   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.carnival_staff_attempts ENABLE ROW LEVEL SECURITY;
+-- carnival_prizes / staff tables: RLS on with no policies = no direct
+-- API access at all. Only the SECURITY DEFINER functions touch them.
+
+DROP POLICY IF EXISTS carnival_spins_select_own ON public.carnival_spins;
+CREATE POLICY carnival_spins_select_own ON public.carnival_spins
+  FOR SELECT TO authenticated
+  USING ((SELECT auth.user_id()) = user_id);
+
+-- Defense in depth: even if someone later re-grants INSERT to
+-- `authenticated`, a user could only ever insert a row for themselves.
+-- (INSERT is intentionally NOT granted: spins are created exclusively
+-- by carnival_claim_spin(), which picks the prize server-side.)
+DROP POLICY IF EXISTS carnival_spins_insert_own ON public.carnival_spins;
+CREATE POLICY carnival_spins_insert_own ON public.carnival_spins
+  FOR INSERT TO authenticated
+  WITH CHECK ((SELECT auth.user_id()) = user_id);
+
+-- Staff lookup/update: there is deliberately no RLS policy granting
+-- staff broad SELECT/UPDATE, because every staff member's browser
+-- request arrives as the same `authenticated` role as customers, and a
+-- PIN typed into a web page cannot be seen by an RLS policy. Staff
+-- access is instead gated by carnival_staff_lookup() and
+-- carnival_staff_redeem() below, which verify the hashed PIN first.
+
+-- ---------------------------------------------------------------------
+-- 6. HELPER FUNCTIONS (internal, not callable from the API)
+-- ---------------------------------------------------------------------
+
+-- Normalise Indian mobile numbers: "+91 98765-43210", "098765 43210",
+-- "919876543210" -> "9876543210". Returns NULL if invalid.
+CREATE OR REPLACE FUNCTION public.carnival_normalize_phone(p_phone text)
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  d text := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
+BEGIN
+  IF length(d) = 12 AND left(d, 2) = '91' THEN
+    d := substr(d, 3);
+  ELSIF length(d) = 11 AND left(d, 1) = '0' THEN
+    d := substr(d, 2);
+  END IF;
+  IF d ~ '^[6-9][0-9]{9}$' THEN
+    RETURN d;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+-- Unbiased random coupon: CARNIVAL- + 5 chars from a 32-char alphabet
+-- without look-alikes (no 0/O, 1/I). 256 is divisible by 32 => no bias.
+CREATE OR REPLACE FUNCTION public.carnival_random_coupon()
+RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  alphabet constant text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  b bytea := gen_random_bytes(5);
+  s text := '';
+  i int;
+BEGIN
+  FOR i IN 0..4 LOOP
+    s := s || substr(alphabet, (get_byte(b, i) % 32) + 1, 1);
+  END LOOP;
+  RETURN 'CARNIVAL-' || s;
+END;
+$$;
+
+-- Cryptographically random float in [0, 1).
+CREATE OR REPLACE FUNCTION public.carnival_secure_random()
+RETURNS double precision
+LANGUAGE sql
+VOLATILE
+SET search_path = public, pg_temp
+AS $$
+  SELECT ('x' || encode(gen_random_bytes(6), 'hex'))::bit(48)::bigint::double precision
+         / 281474976710656.0;  -- 2^48
+$$;
+
+CREATE OR REPLACE FUNCTION public.carnival_mask_coupon(p_code text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE WHEN p_code IS NULL THEN NULL
+              ELSE 'CARNIVAL-•••' || right(p_code, 2) END;
+$$;
+
+-- Verifies the staff PIN for the signed-in account, recording the
+-- attempt. Returns 'ok', 'bad_pin', 'locked', 'not_configured' or
+-- 'not_signed_in'. Never raises after logging a failed attempt (a raise
+-- would roll the log row back and defeat the lockout).
+CREATE OR REPLACE FUNCTION public.carnival_check_staff_pin(p_pin text)
+RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_uid       text := auth.user_id();
+  v_hash      text;
+  v_failures  int;
+  max_failures constant int := 5;            -- wrong PINs allowed ...
+  lock_window  constant interval := '15 minutes'; -- ... per this window
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN 'not_signed_in';
+  END IF;
+
+  SELECT pin_hash INTO v_hash FROM carnival_staff_config WHERE id;
+  IF v_hash IS NULL THEN
+    RETURN 'not_configured';
+  END IF;
+
+  SELECT count(*) INTO v_failures
+    FROM carnival_staff_attempts
+   WHERE user_id = v_uid
+     AND NOT success
+     AND attempted_at > now() - lock_window
+     AND attempted_at > coalesce(
+           (SELECT max(attempted_at) FROM carnival_staff_attempts
+             WHERE user_id = v_uid AND success), '-infinity');
+  IF v_failures >= max_failures THEN
+    RETURN 'locked';
+  END IF;
+
+  IF p_pin IS NOT NULL AND crypt(p_pin, v_hash) = v_hash THEN
+    INSERT INTO carnival_staff_attempts (user_id, success) VALUES (v_uid, true);
+    RETURN 'ok';
+  END IF;
+
+  INSERT INTO carnival_staff_attempts (user_id, success) VALUES (v_uid, false);
+  RETURN 'bad_pin';
+END;
+$$;
+
+-- Admin-only: set or change the staff PIN (run from the SQL Editor).
+CREATE OR REPLACE FUNCTION public.carnival_set_staff_pin(p_pin text)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF p_pin IS NULL OR char_length(p_pin) < 6 THEN
+    RAISE EXCEPTION 'Staff PIN must be at least 6 characters';
+  END IF;
+  INSERT INTO carnival_staff_config (id, pin_hash, updated_at)
+  VALUES (true, crypt(p_pin, gen_salt('bf', 10)), now())
+  ON CONFLICT (id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash, updated_at = now();
+  DELETE FROM carnival_staff_attempts;  -- clear lockouts after a PIN change
+END;
+$$;
+
+-- ---------------------------------------------------------------------
+-- 7. PUBLIC API FUNCTIONS (called from the browser via client.rpc)
+-- ---------------------------------------------------------------------
+
+-- 7a. Has this phone number already spun?
+--     Returns {taken:false} or {taken:true, same_user, prize_id,
+--     prize_label, coupon_code}. coupon_code is only returned in full
+--     to the account that owns it; anyone else sees it masked, so a
+--     stranger who knows your number cannot copy your coupon.
+CREATE OR REPLACE FUNCTION public.carnival_check_phone(p_phone text)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_uid   text := auth.user_id();
+  v_phone text := carnival_normalize_phone(p_phone);
+  r       carnival_spins%ROWTYPE;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'NOT_SIGNED_IN' USING ERRCODE = '28000';
+  END IF;
+  IF v_phone IS NULL THEN
+    RAISE EXCEPTION 'INVALID_PHONE' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO r FROM carnival_spins WHERE phone = v_phone;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('taken', false, 'phone', v_phone);
+  END IF;
+
+  RETURN jsonb_build_object(
+    'taken',       true,
+    'same_user',   r.user_id = v_uid,
+    'phone',       v_phone,
+    'full_name',   CASE WHEN r.user_id = v_uid THEN r.full_name ELSE NULL END,
+    'prize_id',    r.prize_id,
+    'prize_label', r.prize_label,
+    'coupon_code', CASE WHEN r.user_id = v_uid THEN r.coupon_code
+                        ELSE carnival_mask_coupon(r.coupon_code) END,
+    'redeemed',    r.redeemed,
+    'created_at',  r.created_at
+  );
+END;
+$$;
+
+-- 7b. THE SPIN. Called the instant the user taps SPIN NOW.
+--     Atomically: checks the user/phone haven't spun, draws a weighted
+--     prize among prizes still in stock, decrements stock, generates a
+--     unique coupon and inserts the row - all in one transaction.
+--     Returns jsonb {status, ...row}:
+--       status = 'won'          -> new spin saved
+--       status = 'already_spun' -> this account already has a spin (row returned)
+--       status = 'phone_taken'  -> phone used by another account (masked info)
+CREATE OR REPLACE FUNCTION public.carnival_claim_spin(p_full_name text, p_phone text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_uid     text := auth.user_id();
+  v_email   text;
+  v_name    text := btrim(regexp_replace(coalesce(p_full_name, ''), '\s+', ' ', 'g'));
+  v_phone   text := carnival_normalize_phone(p_phone);
+  v_total   bigint;
+  v_pick    double precision;
+  v_prize   carnival_prizes%ROWTYPE;
+  v_coupon  text;
+  v_try     int := 0;
+  r         carnival_spins%ROWTYPE;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'NOT_SIGNED_IN' USING ERRCODE = '28000';
+  END IF;
+  IF char_length(v_name) < 2 OR char_length(v_name) > 80 THEN
+    RAISE EXCEPTION 'INVALID_NAME' USING ERRCODE = '22023';
+  END IF;
+  IF v_phone IS NULL THEN
+    RAISE EXCEPTION 'INVALID_PHONE' USING ERRCODE = '22023';
+  END IF;
+
+  -- Serialise concurrent requests for the same account and phone
+  -- (double taps, two tabs) so only one can ever reach the draw.
+  PERFORM pg_advisory_xact_lock(hashtextextended('carnival_user:' || v_uid, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('carnival_phone:' || v_phone, 0));
+
+  SELECT * INTO r FROM carnival_spins WHERE user_id = v_uid;
+  IF FOUND THEN
+    RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' || jsonb_build_object('status', 'already_spun');
+  END IF;
+
+  SELECT * INTO r FROM carnival_spins WHERE phone = v_phone;
+  IF FOUND THEN
+    RETURN jsonb_build_object(
+      'status',      'phone_taken',
+      'phone',       v_phone,
+      'prize_id',    r.prize_id,
+      'prize_label', r.prize_label,
+      'coupon_code', carnival_mask_coupon(r.coupon_code),
+      'redeemed',    r.redeemed
+    );
+  END IF;
+
+  -- Best-effort: record the sign-in email for the booth (Neon Auth
+  -- stores users in neon_auth."user"). Ignored if unavailable.
+  BEGIN
+    EXECUTE 'SELECT email FROM neon_auth."user" WHERE id::text = $1' INTO v_email USING v_uid;
+  EXCEPTION WHEN OTHERS THEN
+    v_email := NULL;
+  END;
+
+  -- Lock in-stock prize rows so two concurrent winners can't both take
+  -- the last unit of a limited prize.
+  PERFORM 1 FROM carnival_prizes
+   WHERE active AND weight > 0 AND (remaining IS NULL OR remaining > 0)
+   ORDER BY id
+   FOR UPDATE;
+
+  SELECT coalesce(sum(weight), 0) INTO v_total
+    FROM carnival_prizes
+   WHERE active AND weight > 0 AND (remaining IS NULL OR remaining > 0);
+  IF v_total = 0 THEN
+    RAISE EXCEPTION 'NO_PRIZES_LEFT' USING ERRCODE = 'P0001';
+  END IF;
+
+  v_pick := carnival_secure_random() * v_total;
+
+  SELECT p.* INTO v_prize
+    FROM (
+      SELECT cp.*,
+             sum(cp.weight) OVER (ORDER BY cp.sort_order, cp.id) AS cum
+        FROM carnival_prizes cp
+       WHERE cp.active AND cp.weight > 0 AND (cp.remaining IS NULL OR cp.remaining > 0)
+    ) p
+   WHERE p.cum > v_pick
+   ORDER BY p.cum
+   LIMIT 1;
+
+  UPDATE carnival_prizes
+     SET remaining = remaining - 1, updated_at = now()
+   WHERE id = v_prize.id AND remaining IS NOT NULL;
+
+  LOOP
+    v_try := v_try + 1;
+    v_coupon := carnival_random_coupon();
+    BEGIN
+      INSERT INTO carnival_spins (user_id, email, full_name, phone, prize_id, prize_label, coupon_code)
+      VALUES (v_uid, v_email, v_name, v_phone, v_prize.id, v_prize.label, v_coupon)
+      RETURNING * INTO r;
+      EXIT;
+    EXCEPTION WHEN unique_violation THEN
+      -- user_id/phone can't collide here (checked under lock above), so
+      -- this is a coupon collision: try another code.
+      IF v_try >= 10 THEN
+        RAISE EXCEPTION 'COUPON_GENERATION_FAILED' USING ERRCODE = 'P0001';
+      END IF;
+    END;
+  END LOOP;
+
+  RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' || jsonb_build_object('status', 'won');
+END;
+$$;
+
+-- 7c. Staff: verify PIN (used by redeem.html to unlock the screen).
+CREATE OR REPLACE FUNCTION public.carnival_staff_login(p_pin text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  RETURN jsonb_build_object('status', carnival_check_staff_pin(p_pin));
+END;
+$$;
+
+-- 7d. Staff: look up by coupon code or phone number.
+CREATE OR REPLACE FUNCTION public.carnival_staff_lookup(p_pin text, p_query text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_status text := carnival_check_staff_pin(p_pin);
+  v_q      text := upper(btrim(coalesce(p_query, '')));
+  v_phone  text;
+  r        carnival_spins%ROWTYPE;
+BEGIN
+  IF v_status <> 'ok' THEN
+    RETURN jsonb_build_object('status', v_status);
+  END IF;
+
+  -- Accept "CARNIVAL-AB3CD", "carnival ab3cd" or just "AB3CD".
+  v_q := regexp_replace(v_q, '\s+', '', 'g');
+  IF v_q ~ '^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$' THEN
+    v_q := 'CARNIVAL-' || v_q;
+  ELSIF v_q ~ '^CARNIVAL[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$' THEN
+    v_q := 'CARNIVAL-' || substr(v_q, 9);
+  END IF;
+
+  IF v_q ~ '^CARNIVAL-' THEN
+    SELECT * INTO r FROM carnival_spins WHERE coupon_code = v_q;
+  ELSE
+    v_phone := carnival_normalize_phone(v_q);
+    IF v_phone IS NULL THEN
+      RETURN jsonb_build_object('status', 'invalid_query');
+    END IF;
+    SELECT * INTO r FROM carnival_spins WHERE phone = v_phone;
+  END IF;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'not_found');
+  END IF;
+
+  RETURN jsonb_build_object('status', 'found', 'spin', to_jsonb(r) - 'user_id');
+END;
+$$;
+
+-- 7e. Staff: mark a coupon redeemed. Atomic: the UPDATE only succeeds
+--     while redeemed = false, so two counters can't redeem it twice.
+CREATE OR REPLACE FUNCTION public.carnival_staff_redeem(p_pin text, p_coupon_code text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_status text := carnival_check_staff_pin(p_pin);
+  v_code   text := upper(btrim(coalesce(p_coupon_code, '')));
+  v_staff  text;
+  r        carnival_spins%ROWTYPE;
+BEGIN
+  IF v_status <> 'ok' THEN
+    RETURN jsonb_build_object('status', v_status);
+  END IF;
+
+  BEGIN
+    EXECUTE 'SELECT coalesce(email, name, id::text) FROM neon_auth."user" WHERE id::text = $1'
+      INTO v_staff USING auth.user_id();
+  EXCEPTION WHEN OTHERS THEN
+    v_staff := NULL;
+  END;
+  v_staff := coalesce(v_staff, auth.user_id());
+
+  UPDATE carnival_spins
+     SET redeemed = true, redeemed_at = now(), redeemed_by = v_staff
+   WHERE coupon_code = v_code AND NOT redeemed
+  RETURNING * INTO r;
+
+  IF FOUND THEN
+    RETURN jsonb_build_object('status', 'redeemed', 'spin', to_jsonb(r) - 'user_id');
+  END IF;
+
+  SELECT * INTO r FROM carnival_spins WHERE coupon_code = v_code;
+  IF FOUND THEN
+    RETURN jsonb_build_object('status', 'already_redeemed', 'spin', to_jsonb(r) - 'user_id');
+  END IF;
+  RETURN jsonb_build_object('status', 'not_found');
+END;
+$$;
+
+-- ---------------------------------------------------------------------
+-- 8. FUNCTION PRIVILEGES
+--    Postgres grants EXECUTE on new functions to PUBLIC by default.
+--    Lock everything down, then expose only the five API functions to
+--    signed-in users.
+-- ---------------------------------------------------------------------
+REVOKE ALL ON FUNCTION public.carnival_normalize_phone(text)       FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_random_coupon()             FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_secure_random()             FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_mask_coupon(text)           FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_check_staff_pin(text)       FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_set_staff_pin(text)         FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_check_phone(text)           FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_claim_spin(text, text)      FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_staff_login(text)           FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_staff_lookup(text, text)    FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_staff_redeem(text, text)    FROM PUBLIC;
+
+-- Also undo any blanket function grants to the API roles for helpers.
+REVOKE ALL ON FUNCTION public.carnival_normalize_phone(text)  FROM authenticated, anonymous;
+REVOKE ALL ON FUNCTION public.carnival_random_coupon()        FROM authenticated, anonymous;
+REVOKE ALL ON FUNCTION public.carnival_secure_random()        FROM authenticated, anonymous;
+REVOKE ALL ON FUNCTION public.carnival_mask_coupon(text)      FROM authenticated, anonymous;
+REVOKE ALL ON FUNCTION public.carnival_check_staff_pin(text)  FROM authenticated, anonymous;
+REVOKE ALL ON FUNCTION public.carnival_set_staff_pin(text)    FROM authenticated, anonymous;
+
+GRANT EXECUTE ON FUNCTION public.carnival_check_phone(text)        TO authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_claim_spin(text, text)   TO authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_staff_login(text)        TO authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_staff_lookup(text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_staff_redeem(text, text) TO authenticated;
+
+-- ---------------------------------------------------------------------
+-- 9. STAFF PIN  ►►► CONFIG: change this before the event ◄◄◄
+--    Use 6+ characters (longer is better; letters allowed). Only the
+--    bcrypt hash is stored. To change it later, run this line again
+--    with a new value. Do NOT put the PIN in redeem.html.
+-- ---------------------------------------------------------------------
+SELECT public.carnival_set_staff_pin('482913');
+
+-- ---------------------------------------------------------------------
+-- 10. Handy admin queries (run manually in the SQL Editor)
+-- ---------------------------------------------------------------------
+--   Prize stock left:
+--     SELECT id, label, weight, remaining FROM carnival_prizes ORDER BY sort_order;
+--   Winners so far by prize:
+--     SELECT prize_label, count(*) AS won, count(*) FILTER (WHERE redeemed) AS redeemed
+--       FROM carnival_spins GROUP BY 1 ORDER BY 2 DESC;
+--   Latest spins:
+--     SELECT created_at, full_name, phone, prize_label, coupon_code, redeemed
+--       FROM carnival_spins ORDER BY created_at DESC LIMIT 50;
+--   After changing tables, click "Refresh schema cache" on the Data API page.

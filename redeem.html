@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Prize Counter · Redeem Coupons</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card: rgba(20, 27, 45, 0.72);
+      --border: 1px solid rgba(255, 255, 255, 0.12);
+      --cyan: #00d2ff;
+      --blue: #3a7bd5;
+      --text: #eef3ff;
+      --muted: #94a3c4;
+      --danger: #ff5c7a;
+      --success: #2ee6a6;
+      --warn: #ffd166;
+      --radius: 22px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+      background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased;
+      display: flex; justify-content: center; align-items: flex-start; min-height: 100vh;
+      padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
+    }
+    body::before { content: ""; position: fixed; z-index: -1; width: 360px; height: 360px; border-radius: 50%; filter: blur(70px); opacity: .5;
+      background: radial-gradient(circle, #3a7bd5 0%, transparent 70%); top: -110px; right: -120px; pointer-events: none; }
+    .app { width: 100%; max-width: 420px; }
+    .card {
+      background: var(--card); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: var(--border); border-radius: var(--radius); padding: 22px 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);
+    }
+    header.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-logo { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-size: 19px;
+      background: linear-gradient(135deg, var(--cyan), var(--blue)); box-shadow: 0 6px 18px rgba(0,210,255,.35); }
+    .brand h1 { font-size: 17px; font-weight: 800; }
+    .brand small { display: block; font-size: 11.5px; color: var(--muted); }
+    .chip { font-size: 11.5px; color: var(--muted); text-align: right; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chip button { background: none; border: 0; color: var(--cyan); font: inherit; text-decoration: underline; cursor: pointer; margin-left: 6px; }
+
+    h2 { font-size: 21px; font-weight: 800; margin-bottom: 6px; }
+    p.lead { color: var(--muted); font-size: 14px; line-height: 1.5; margin-bottom: 16px; }
+    label { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .3px; }
+    .input {
+      width: 100%; background: rgba(9,13,22,.65); border: var(--border); border-radius: 14px; color: var(--text);
+      font-size: 17px; padding: 14px; outline: none; transition: border-color .2s, box-shadow .2s;
+    }
+    .input:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(0,210,255,.18); }
+    .pin-input { text-align: center; font-size: 26px; letter-spacing: 8px; font-weight: 700; }
+    .search-input { text-transform: uppercase; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 1px; }
+    .hint { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+    .field-error { font-size: 12.5px; color: var(--danger); margin-top: 6px; }
+
+    .btn {
+      display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
+      border: 0; border-radius: 14px; padding: 15px 18px; margin-top: 14px; font-size: 16px; font-weight: 750;
+      cursor: pointer; color: #04121d; background: linear-gradient(135deg, var(--cyan), var(--blue));
+      box-shadow: 0 10px 24px rgba(0,210,255,.25); transition: transform .12s, opacity .2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn:active { transform: scale(.98); }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .btn.secondary { background: rgba(255,255,255,.06); color: var(--text); border: var(--border); box-shadow: none; }
+    .btn.google { background: #fff; color: #1f2937; }
+    .btn.redeem { background: linear-gradient(135deg, #2ee6a6, #12a97a); color: #022b1e; box-shadow: 0 10px 24px rgba(46,230,166,.28); font-size: 17px; }
+    .btn.confirm { background: linear-gradient(135deg, #ffd166, #f7a531); color: #2b1a00; }
+    .btn .spinner { width: 18px; height: 18px; border-width: 2.5px; }
+    .link-btn { background: none; border: 0; color: var(--cyan); font-size: 13.5px; cursor: pointer; margin-top: 12px; text-decoration: underline; }
+    .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; margin: 18px 0 2px; text-transform: uppercase; letter-spacing: 1px; }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: rgba(255,255,255,.12); }
+    .search-row { display: flex; gap: 8px; align-items: stretch; }
+    .search-row .input { flex: 1; min-width: 0; }
+    .search-row .btn { width: auto; margin-top: 0; padding: 0 18px; }
+
+    .spinner { width: 38px; height: 38px; border-radius: 50%; border: 3.5px solid rgba(255,255,255,.15); border-top-color: var(--cyan); animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-box { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 40px 0; color: var(--muted); font-size: 14px; }
+
+    .verdict { margin-top: 18px; border-radius: 18px; padding: 18px 16px; border: 1px solid; animation: pop .25s ease; }
+    @keyframes pop { from { transform: scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+    .verdict.valid { background: rgba(46,230,166,.09); border-color: rgba(46,230,166,.45); }
+    .verdict.used { background: rgba(255,92,122,.09); border-color: rgba(255,92,122,.45); }
+    .verdict.missing { background: rgba(255,209,102,.08); border-color: rgba(255,209,102,.45); }
+    .verdict-head { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 850; letter-spacing: .4px; }
+    .verdict.valid .verdict-head { color: var(--success); }
+    .verdict.used .verdict-head { color: #ff8fa3; }
+    .verdict.missing .verdict-head { color: var(--warn); }
+    .verdict-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin-top: 14px; font-size: 14.5px; }
+    dt { color: var(--muted); font-size: 12.5px; text-transform: uppercase; letter-spacing: .4px; padding-top: 2px; }
+    dd { font-weight: 650; word-break: break-word; }
+    dd.prize { font-size: 18px; font-weight: 850; color: #fff; }
+    dd.code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--warn); letter-spacing: 1px; }
+
+    .recent { margin-top: 20px; }
+    .recent h3 { font-size: 12.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 8px; }
+    .recent ul { list-style: none; display: grid; gap: 6px; }
+    .recent li { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 9px 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: var(--border); }
+    .recent li span:first-child { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--warn); }
+    .recent li span:last-child { color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .alert { border-radius: 14px; padding: 12px 14px; font-size: 13.5px; line-height: 1.45; margin-top: 14px; }
+    .alert.error { background: rgba(255,92,122,.1); border: 1px solid rgba(255,92,122,.35); color: #ffc2cd; }
+    .alert.info { background: rgba(0,210,255,.08); border: 1px solid rgba(0,210,255,.3); color: #bdefff; }
+    .toast {
+      position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translate(-50%, 30px);
+      background: rgba(20,27,45,.95); border: var(--border); color: var(--text); padding: 12px 18px; border-radius: 14px;
+      font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; transition: all .25s; z-index: 50;
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); max-width: calc(100% - 32px); text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .toast.error { border-color: rgba(255,92,122,.5); }
+    .toast.success { border-color: rgba(46,230,166,.5); }
+    .hidden { display: none !important; }
+    .center { text-align: center; }
+    footer { text-align: center; color: rgba(148,163,196,.7); font-size: 11.5px; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <div class="card">
+      <header class="top">
+        <div class="brand">
+          <div class="brand-logo">🎟️</div>
+          <div>
+            <h1>Prize Counter</h1>
+            <small id="eventName">Staff redemption</small>
+          </div>
+        </div>
+        <div class="chip hidden" id="chip">
+          <span id="chipEmail"></span><br />
+          <button type="button" id="lockBtn" class="hidden">Lock</button><button type="button" id="signOutBtn">Sign out</button>
+        </div>
+      </header>
+
+      <section id="screen-loading">
+        <div class="loading-box"><div class="spinner"></div><div id="loadingText">Loading…</div></div>
+      </section>
+
+      <section id="screen-fatal" class="hidden">
+        <h2>Something went wrong</h2>
+        <div class="alert error" id="fatalText"></div>
+        <button class="btn" type="button" id="fatalRetry">Try again</button>
+      </section>
+
+      <!-- STAFF SIGN-IN -->
+      <section id="screen-login" class="hidden">
+        <h2>Staff sign in</h2>
+        <p class="lead">Sign in with your staff account, then enter the counter PIN.</p>
+        <button class="btn google" type="button" id="googleBtn">
+          <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+          Continue with Google
+        </button>
+        <div class="divider" id="otpDivider">or use email</div>
+        <form id="emailForm" novalidate>
+          <label for="emailInput">Email address</label>
+          <input class="input" id="emailInput" type="email" inputmode="email" autocomplete="email" placeholder="staff@example.com" />
+          <div class="field-error" id="emailError"></div>
+          <button class="btn" type="submit" id="sendCodeBtn">Send login code</button>
+        </form>
+        <form id="otpForm" class="hidden" novalidate>
+          <label for="otpInput">6-digit code</label>
+          <input class="input pin-input" id="otpInput" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" />
+          <div class="hint" id="otpHint"></div>
+          <div class="field-error" id="otpError"></div>
+          <button class="btn" type="submit" id="verifyBtn">Verify</button>
+          <div class="center"><button class="link-btn" type="button" id="changeEmailBtn">Change email</button></div>
+        </form>
+      </section>
+
+      <!-- PIN -->
+      <section id="screen-pin" class="hidden">
+        <h2>Enter counter PIN</h2>
+        <p class="lead">The PIN is checked by the server. Too many wrong attempts locks this account for 15 minutes.</p>
+        <form id="pinForm" novalidate>
+          <input class="input pin-input" id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••" />
+          <div class="field-error" id="pinError"></div>
+          <button class="btn" type="submit" id="pinBtn">Unlock counter</button>
+        </form>
+      </section>
+
+      <!-- COUNTER -->
+      <section id="screen-counter" class="hidden">
+        <h2>Verify a coupon</h2>
+        <p class="lead">Enter the coupon code (e.g. CARNIVAL-7KQ2M) or the customer's 10-digit mobile number.</p>
+        <form id="searchForm" novalidate>
+          <div class="search-row">
+            <input class="input search-input" id="searchInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CARNIVAL-XXXXX or 98765 43210" />
+            <button class="btn" type="submit" id="searchBtn">Look up</button>
+          </div>
+          <div class="field-error" id="searchError"></div>
+        </form>
+
+        <div id="verdict" class="verdict hidden">
+          <div class="verdict-head" id="verdictHead"></div>
+          <div class="verdict-sub" id="verdictSub"></div>
+          <dl id="verdictDetails"></dl>
+          <button class="btn redeem hidden" type="button" id="redeemBtn">✅ Mark as redeemed</button>
+          <button class="btn secondary hidden" type="button" id="cancelConfirmBtn">Cancel</button>
+        </div>
+
+        <div class="recent hidden" id="recentBox">
+          <h3>Redeemed on this device</h3>
+          <ul id="recentList"></ul>
+        </div>
+      </section>
+    </div>
+    <footer>Staff only · Every lookup and redemption is verified on the server</footer>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    // =====================================================================
+    //  CONFIGURATION  ▸ edit these before deploying
+    // =====================================================================
+    const EVENT_NAME = 'Oliohh Carnival';
+
+    // Same values as index.html.
+    const NEON_AUTH_URL = 'https://ep-weathered-sun-bi16xmlh.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
+    const NEON_DATA_API_URL = 'https://ep-weathered-sun-bi16xmlh.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
+
+    const ENABLE_GOOGLE_LOGIN = true;
+    const ENABLE_EMAIL_OTP_LOGIN = true;
+
+    // STAFF PIN: intentionally NOT stored here. GitHub Pages serves this
+    // file publicly, so a PIN in this file could be read by anyone with
+    // "View source". The PIN is set (and only its bcrypt hash stored) in
+    // Postgres:  SELECT public.carnival_set_staff_pin('your-new-pin');
+    // See schema.sql section 9.
+
+    // Lock the counter (forget the PIN in memory) after this much inactivity.
+    const AUTO_LOCK_MS = 10 * 60 * 1000;
+
+    const NEON_SDK_URLS = [
+      'https://esm.sh/@neon/neon-js@0.10.2',
+      'https://cdn.jsdelivr.net/npm/@neon/neon-js@0.10.2/+esm',
+    ];
+    const NETWORK_TIMEOUT_MS = 15000;
+    // =====================================================================
+
+    const $ = (id) => document.getElementById(id);
+    const SCREENS = ['loading', 'fatal', 'login', 'pin', 'counter'];
+    let client = null;
+    let staffPin = null;       // kept in memory only
+    let current = null;        // currently displayed spin row
+    let confirmArmed = false;
+    let lockTimer = 0;
+    const recent = [];
+
+    function show(name) { for (const s of SCREENS) $('screen-' + s).classList.toggle('hidden', s !== name); }
+    function setLoading(t) { $('loadingText').textContent = t || 'Loading…'; show('loading'); }
+    function fatal(m) { $('fatalText').textContent = m; show('fatal'); }
+    let tt;
+    function toast(m, type = '') { const t = $('toast'); t.textContent = m; t.className = 'toast show ' + type; clearTimeout(tt); tt = setTimeout(() => (t.className = 'toast ' + type), 2600); }
+    function setBusy(btn, busy, txt) {
+      if (busy) { btn.dataset.label = btn.dataset.label || btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>' + (txt ? `<span>${txt}</span>` : ''); }
+      else { btn.disabled = false; if (btn.dataset.label) btn.innerHTML = btn.dataset.label; delete btn.dataset.label; }
+    }
+    const fe = (id, m) => ($(id).textContent = m || '');
+    function withTimeout(p, ms = NETWORK_TIMEOUT_MS) {
+      let t; return Promise.race([p, new Promise((_, r) => { t = setTimeout(() => r(new Error('TIMEOUT')), ms); })]).finally(() => clearTimeout(t));
+    }
+    function friendly(err) {
+      const raw = (err && (err.message || err.code || String(err))) || 'Unknown error';
+      const m = raw.toUpperCase();
+      if (m.includes('TIMEOUT')) return 'Network is slow. Check the connection and try again.';
+      if (m.includes('FAILED TO FETCH') || m.includes('NETWORKERROR') || m.includes('LOAD FAILED')) return 'Network error. Check the internet connection and try again.';
+      if (m.includes('JWT') || m.includes('NOT_SIGNED_IN')) return 'Session expired. Please sign in again.';
+      if (m.includes('INVALID_OTP') || m.includes('INVALID OTP')) return 'That code is incorrect.';
+      if (m.includes('TOO_MANY')) return 'Too many attempts. Wait a minute and request a new code.';
+      return raw;
+    }
+    async function authCall(fn) { const r = await withTimeout(fn()); if (r && r.error) throw r.error; return r && 'data' in r ? r.data : r; }
+    async function rpc(name, params) { const { data, error } = await withTimeout(client.rpc(name, params)); if (error) throw error; return data; }
+    const fmt = (ts) => (ts ? new Date(ts).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+    const prettyPhone = (p) => (p && p.length === 10 ? `+91 ${p.slice(0, 5)} ${p.slice(5)}` : p || '—');
+
+    // ---------------------------------------------------------- PIN status handling
+    function handlePinStatus(status) {
+      if (status === 'ok' || status === 'found' || status === 'redeemed' || status === 'already_redeemed' || status === 'not_found' || status === 'invalid_query') return true;
+      staffPin = null;
+      $('lockBtn').classList.add('hidden');
+      const msg = {
+        bad_pin: 'Incorrect PIN.',
+        locked: 'Too many wrong PINs. This account is locked for 15 minutes.',
+        not_configured: 'No staff PIN has been set yet. Run carnival_set_staff_pin() in the Neon SQL Editor.',
+        not_signed_in: 'Your session expired. Please sign in again.',
+      }[status] || 'PIN check failed (' + status + ').';
+      show('pin');
+      fe('pinError', msg);
+      $('pinInput').value = '';
+      return false;
+    }
+
+    function armAutoLock() {
+      clearTimeout(lockTimer);
+      lockTimer = setTimeout(() => { if (staffPin) { lock(); toast('Counter locked after inactivity'); } }, AUTO_LOCK_MS);
+    }
+    function lock() {
+      staffPin = null; current = null;
+      $('lockBtn').classList.add('hidden');
+      $('verdict').classList.add('hidden');
+      $('pinInput').value = ''; fe('pinError');
+      show('pin'); $('pinInput').focus();
+    }
+
+    // ---------------------------------------------------------- verdict rendering
+    function renderVerdict(kind, spin, headText, subText) {
+      const v = $('verdict');
+      v.className = 'verdict ' + kind;
+      $('verdictHead').textContent = headText;
+      $('verdictSub').textContent = subText || '';
+      const dl = $('verdictDetails');
+      dl.textContent = '';
+      if (spin) {
+        const rows = [
+          ['Prize', spin.prize_label, 'prize'],
+          ['Coupon', spin.coupon_code, 'code'],
+          ['Name', spin.full_name],
+          ['Mobile', prettyPhone(spin.phone)],
+        ];
+        if (spin.email) rows.push(['Email', spin.email]);
+        rows.push(['Won at', fmt(spin.created_at)]);
+        if (spin.redeemed) { rows.push(['Redeemed', fmt(spin.redeemed_at)]); if (spin.redeemed_by) rows.push(['By', spin.redeemed_by]); }
+        for (const [k, val, cls] of rows) {
+          const dt = document.createElement('dt'); dt.textContent = k;
+          const dd = document.createElement('dd'); dd.textContent = val ?? '—'; if (cls) dd.className = cls;
+          dl.append(dt, dd);
+        }
+      }
+      resetConfirm();
+      $('redeemBtn').classList.toggle('hidden', !(spin && !spin.redeemed));
+      v.classList.remove('hidden');
+    }
+
+    function resetConfirm() {
+      confirmArmed = false;
+      const b = $('redeemBtn');
+      b.className = 'btn redeem' + (b.classList.contains('hidden') ? ' hidden' : '');
+      b.textContent = '✅ Mark as redeemed';
+      $('cancelConfirmBtn').classList.add('hidden');
+    }
+
+    function addRecent(spin) {
+      recent.unshift({ code: spin.coupon_code, label: spin.prize_label + ' · ' + spin.full_name, at: spin.redeemed_at });
+      recent.splice(8);
+      const ul = $('recentList'); ul.textContent = '';
+      for (const r of recent) {
+        const li = document.createElement('li');
+        const a = document.createElement('span'); a.textContent = r.code;
+        const b = document.createElement('span'); b.textContent = r.label;
+        li.append(a, b); ul.append(li);
+      }
+      $('recentBox').classList.remove('hidden');
+    }
+
+    // ---------------------------------------------------------- actions
+    async function onPin(e) {
+      e.preventDefault();
+      const pin = $('pinInput').value.trim();
+      fe('pinError');
+      if (pin.length < 4) return fe('pinError', 'Enter the counter PIN.');
+      const btn = $('pinBtn');
+      setBusy(btn, true, 'Checking…');
+      try {
+        const res = await rpc('carnival_staff_login', { p_pin: pin });
+        if (res.status !== 'ok') return handlePinStatus(res.status);
+        staffPin = pin;
+        $('lockBtn').classList.remove('hidden');
+        $('searchInput').value = ''; fe('searchError');
+        $('verdict').classList.add('hidden');
+        show('counter');
+        $('searchInput').focus();
+        armAutoLock();
+      } catch (err) {
+        fe('pinError', friendly(err));
+      } finally { setBusy(btn, false); }
+    }
+
+    function normalizeQuery(q) {
+      const s = q.toUpperCase().replace(/\s+/g, '');
+      const digits = s.replace(/\D/g, '');
+      if (/^(\+?91|0)?[6-9]\d{9}$/.test(s.replace(/-/g, ''))) return { kind: 'phone', value: digits.slice(-10) };
+      const m = s.match(/^(?:CARNIVAL-?)?([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5})$/);
+      if (m) return { kind: 'coupon', value: 'CARNIVAL-' + m[1] };
+      return null;
+    }
+
+    async function onSearch(e) {
+      e.preventDefault();
+      fe('searchError');
+      const q = normalizeQuery($('searchInput').value);
+      if (!q) return fe('searchError', 'Enter a coupon like CARNIVAL-7KQ2M or a 10-digit mobile number.');
+      $('searchInput').value = q.kind === 'coupon' ? q.value : q.value;
+      const btn = $('searchBtn');
+      setBusy(btn, true);
+      armAutoLock();
+      try {
+        const res = await rpc('carnival_staff_lookup', { p_pin: staffPin, p_query: q.value });
+        if (!handlePinStatus(res.status)) return;
+        if (res.status === 'not_found') { current = null; return renderVerdict('missing', null, '⚠️ NOT FOUND', `No coupon matches ${q.kind === 'phone' ? prettyPhone(q.value) : q.value}. Check for typos.`); }
+        if (res.status === 'invalid_query') { current = null; return renderVerdict('missing', null, '⚠️ INVALID INPUT', 'Enter a coupon code or a 10-digit mobile number.'); }
+        current = res.spin;
+        if (current.redeemed) {
+          renderVerdict('used', current, '⛔ ALREADY REDEEMED', `This coupon was claimed on ${fmt(current.redeemed_at)}. Do not hand over the prize again.`);
+          navigator.vibrate?.([120, 80, 120]);
+        } else {
+          renderVerdict('valid', current, '✅ VALID COUPON', 'Check the customer’s name/mobile, then mark it redeemed when you hand over the prize.');
+        }
+      } catch (err) {
+        fe('searchError', friendly(err));
+      } finally { setBusy(btn, false); }
+    }
+
+    async function onRedeem() {
+      if (!current || current.redeemed) return;
+      armAutoLock();
+      const btn = $('redeemBtn');
+      if (!confirmArmed) {
+        confirmArmed = true;
+        btn.className = 'btn confirm';
+        btn.textContent = `Tap again to confirm: give “${current.prize_label}”`;
+        $('cancelConfirmBtn').classList.remove('hidden');
+        return;
+      }
+      setBusy(btn, true, 'Redeeming…');
+      try {
+        const res = await rpc('carnival_staff_redeem', { p_pin: staffPin, p_coupon_code: current.coupon_code });
+        if (!handlePinStatus(res.status)) return;
+        if (res.status === 'redeemed') {
+          current = res.spin;
+          setBusy(btn, false);
+          renderVerdict('used', current, '🎉 REDEEMED', `Hand over: ${current.prize_label}. Marked redeemed at ${fmt(current.redeemed_at)}.`);
+          $('verdict').classList.replace('used', 'valid');
+          addRecent(current);
+          toast('✅ Coupon redeemed', 'success');
+          navigator.vibrate?.(80);
+        } else if (res.status === 'already_redeemed') {
+          current = res.spin;
+          setBusy(btn, false);
+          renderVerdict('used', current, '⛔ ALREADY REDEEMED', `Someone redeemed this at ${fmt(current.redeemed_at)}. Do not hand over the prize.`);
+        } else {
+          setBusy(btn, false);
+          renderVerdict('missing', null, '⚠️ NOT FOUND', 'This coupon no longer exists.');
+        }
+      } catch (err) {
+        setBusy(btn, false);
+        resetConfirm();
+        toast(friendly(err) + ' Not redeemed. Try again.', 'error');
+      }
+    }
+
+    // ---------------------------------------------------------- auth
+    let otpEmail = '';
+    async function onEmail(e) {
+      e.preventDefault(); fe('emailError');
+      const email = $('emailInput').value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fe('emailError', 'Enter a valid email address.');
+      const btn = $('sendCodeBtn'); setBusy(btn, true, 'Sending…');
+      try {
+        await authCall(() => client.auth.emailOtp.sendVerificationOtp({ email, type: 'sign-in' }));
+        otpEmail = email;
+        $('emailForm').classList.add('hidden'); $('otpForm').classList.remove('hidden');
+        $('otpHint').textContent = `Code sent to ${email}.`; $('otpInput').value = ''; $('otpInput').focus();
+      } catch (err) { fe('emailError', friendly(err)); } finally { setBusy(btn, false); }
+    }
+    async function onOtp(e) {
+      e.preventDefault(); fe('otpError');
+      const otp = $('otpInput').value.replace(/\D/g, '');
+      if (otp.length !== 6) return fe('otpError', 'Enter the 6-digit code.');
+      const btn = $('verifyBtn'); setBusy(btn, true, 'Verifying…');
+      try {
+        await authCall(() => client.auth.signIn.emailOtp({ email: otpEmail, otp }));
+        const user = await getUser();
+        if (!user) throw new Error('Sign-in did not complete.');
+        afterLogin(user);
+      } catch (err) { fe('otpError', friendly(err)); } finally { setBusy(btn, false); }
+    }
+    async function onGoogle() {
+      const btn = $('googleBtn'); setBusy(btn, true, 'Redirecting…');
+      try { await authCall(() => client.auth.signIn.social({ provider: 'google', callbackURL: window.location.origin + window.location.pathname })); }
+      catch (err) { setBusy(btn, false); toast(friendly(err), 'error'); }
+    }
+    async function getUser() { const d = await authCall(() => client.auth.getSession()); return (d && (d.user || d.session?.user)) || null; }
+    async function onSignOut() {
+      staffPin = null;
+      try { await authCall(() => client.auth.signOut()); } catch {}
+      window.location.replace(window.location.origin + window.location.pathname);
+    }
+    function afterLogin(user) {
+      $('chipEmail').textContent = user.email || user.name || 'Staff';
+      $('chip').classList.remove('hidden');
+      fe('pinError'); $('pinInput').value = '';
+      show('pin'); $('pinInput').focus();
+    }
+    function showLogin() {
+      $('chip').classList.add('hidden');
+      $('googleBtn').classList.toggle('hidden', !ENABLE_GOOGLE_LOGIN);
+      $('otpDivider').classList.toggle('hidden', !(ENABLE_GOOGLE_LOGIN && ENABLE_EMAIL_OTP_LOGIN));
+      $('emailForm').classList.toggle('hidden', !ENABLE_EMAIL_OTP_LOGIN);
+      $('otpForm').classList.add('hidden');
+      show('login');
+    }
+
+    async function loadSdk() {
+      let last;
+      for (const url of NEON_SDK_URLS) { try { return await withTimeout(import(url), 20000); } catch (e) { last = e; console.warn('SDK load failed', url, e); } }
+      throw last || new Error('Could not load the Neon SDK');
+    }
+
+    async function boot() {
+      document.title = `Prize Counter · ${EVENT_NAME}`;
+      $('eventName').textContent = EVENT_NAME + ' · Staff';
+      setLoading();
+      if (NEON_AUTH_URL.includes('ep-your-endpoint') || NEON_DATA_API_URL.includes('ep-your-endpoint')) {
+        return fatal('Setup needed: set NEON_AUTH_URL and NEON_DATA_API_URL at the top of redeem.html.');
+      }
+      try {
+        const { createClient } = await loadSdk();
+        client = createClient({ auth: { url: NEON_AUTH_URL }, dataApi: { url: NEON_DATA_API_URL } });
+      } catch (err) { return fatal('Could not load the app. ' + friendly(err)); }
+      try { const u = await getUser(); if (u) return afterLogin(u); } catch (err) { console.warn(err); }
+      showLogin();
+    }
+
+    $('emailForm').addEventListener('submit', onEmail);
+    $('otpForm').addEventListener('submit', onOtp);
+    $('otpInput').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); if (e.target.value.length === 6) $('otpForm').requestSubmit(); });
+    $('changeEmailBtn').addEventListener('click', () => { $('otpForm').classList.add('hidden'); $('emailForm').classList.remove('hidden'); });
+    $('googleBtn').addEventListener('click', onGoogle);
+    $('pinForm').addEventListener('submit', onPin);
+    $('searchForm').addEventListener('submit', onSearch);
+    $('searchInput').addEventListener('input', () => { if (!$('verdict').classList.contains('hidden')) { $('verdict').classList.add('hidden'); current = null; } });
+    $('redeemBtn').addEventListener('click', onRedeem);
+    $('cancelConfirmBtn').addEventListener('click', resetConfirm);
+    $('lockBtn').addEventListener('click', lock);
+    $('signOutBtn').addEventListener('click', onSignOut);
+    $('fatalRetry').addEventListener('click', () => location.reload());
+    window.addEventListener('offline', () => toast('Offline. Reconnect to verify coupons.', 'error'));
+
+    boot();
+  </script>
+</body>
+</html>
