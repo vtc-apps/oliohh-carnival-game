@@ -551,10 +551,32 @@
       render();
       armAutoLock();
       clearInterval(refreshTimer);
-      refreshTimer = setInterval(() => { if (!document.hidden) load({ quiet: true }); }, REFRESH_MS);
+      refreshTimer = setInterval(() => { if (!document.hidden && liveNow()) load({ quiet: true }); else showPaused(); }, REFRESH_MS);
     }
     // Refresh the moment the page is shown again or the connection returns.
-    const refreshNow = () => { if (token && !document.hidden) load({ quiet: true }); };
+    // Neon free plan = 100 compute hours a month, and every refresh keeps the
+    // database awake. So the 5-second live refresh runs non-stop only during
+    // event hours (19–20 Dec, 10 AM–11 PM India time). At other times it runs
+    // only while someone is using the dashboard (last tap/scroll < 5 minutes ago).
+    const EVENT_DAYS = ['2026-12-19', '2026-12-20'];
+    const IDLE_PAUSE_MS = 5 * 60 * 1000;
+    let lastActive = Date.now();
+    function istNow() {
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+      return { day: `${p.year}-${p.month}-${p.day}`, hour: +p.hour % 24 };
+    }
+    function eventHours() { const n = istNow(); return EVENT_DAYS.includes(n.day) && n.hour >= 10 && n.hour < 23; }
+    function liveNow() { return eventHours() || Date.now() - lastActive < IDLE_PAUSE_MS; }
+    function showPaused() {
+      if (token && !document.hidden && !liveNow()) $('updatedAt').textContent = 'Paused to save database hours · tap anywhere to update';
+    }
+    const markActive = () => {
+      const wasPaused = !liveNow();
+      lastActive = Date.now();
+      if (wasPaused && token && !document.hidden) load({ quiet: true });
+    };
+    ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach((ev) => window.addEventListener(ev, markActive, { passive: true }));
+    const refreshNow = () => { if (token && !document.hidden) { lastActive = Date.now(); load({ quiet: true }); } };
     document.addEventListener('visibilitychange', refreshNow);
     window.addEventListener('focus', refreshNow);
     window.addEventListener('online', refreshNow);

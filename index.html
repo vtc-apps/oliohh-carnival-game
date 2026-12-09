@@ -1364,8 +1364,14 @@
     // phone and show a fresh sign-up straight away.
     const WATCH_MS = 5000;
     let watchBusy = false;
+    // Stop checking 10 minutes after the screen was last touched (saves database
+    // hours on the free plan); any tap or coming back to the page restarts it.
+    let watchActiveAt = Date.now();
+    ['pointerdown', 'touchstart', 'keydown', 'scroll'].forEach((ev) => window.addEventListener(ev, () => { watchActiveAt = Date.now(); }, { passive: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) watchActiveAt = Date.now(); });
     async function checkStillPlayed() {
       if (watchBusy || spinInFlight || !client || document.hidden) return;
+      if (Date.now() - watchActiveAt > 10 * 60 * 1000) return;
       const scr = currentScreen;
       if (scr !== 'result' && scr !== 'device-used' && scr !== 'phone-taken') return;
       watchBusy = true;
