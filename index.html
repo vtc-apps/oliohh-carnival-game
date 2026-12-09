@@ -600,6 +600,7 @@
 
     // Pinned SDK version (loaded from a CDN; the second URL is a fallback).
     const NEON_SDK_URLS = [
+      './vendor/neon-js-0.10.2.mjs',
       'https://esm.sh/@neon/neon-js@0.10.2',
       'https://cdn.jsdelivr.net/npm/@neon/neon-js@0.10.2/+esm',
     ];
@@ -701,16 +702,53 @@
       return raw;
     }
 
-    // Auth methods may resolve with {data, error} or throw, depending on adapter.
-    async function authCall(fn) {
-      const res = await withTimeout(fn());
-      if (res && res.error) throw res.error;
-      return res && 'data' in res ? res.data : res;
+    // ---- network resilience: retry brief drops instead of failing at once
+    function isNetErr(err, withTimeouts = true) {
+      const m = String((err && (err.message || err.code)) || err || '').toUpperCase();
+      return m.includes('FAILED TO FETCH') || m.includes('NETWORKERROR') || m.includes('NETWORK ERROR') ||
+        m.includes('LOAD FAILED') || m.includes('NETWORK REQUEST FAILED') || m.includes('ERR_NETWORK') ||
+        m.includes('IMPORTING A MODULE SCRIPT FAILED') || m.includes('DYNAMICALLY IMPORTED MODULE') ||
+        (withTimeouts && m.includes('TIMEOUT'));
     }
-    async function rpc(name, params) {
-      const { data, error } = await withTimeout(client.rpc(name, params));
-      if (error) throw error;
-      return data;
+    function waitOnline(ms = 30000) {
+      if (navigator.onLine !== false) return Promise.resolve();
+      return new Promise((res) => {
+        const done = () => { clearTimeout(t); window.removeEventListener('online', done); res(); };
+        const t = setTimeout(done, ms);
+        window.addEventListener('online', done);
+      });
+    }
+    // Tries up to 4 times (waits ~0.8s, 2s, 4s). retryTimeouts=false for calls
+    // that must not run twice if the first one did reach the server.
+    async function withRetry(fn, { tries = 4, retryTimeouts = true } = {}) {
+      let last;
+      for (let i = 0; i < tries; i++) {
+        if (i) { await new Promise((r) => setTimeout(r, [0, 800, 2000, 4000][i] || 4000)); }
+        await waitOnline();
+        try { return await fn(); } catch (err) { last = err; if (!isNetErr(err, retryTimeouts)) throw err; console.warn('Network hiccup, retrying', i + 1, err); }
+      }
+      throw last;
+    }
+    // Older phones (pre-2022 Safari / Android WebView) lack crypto.randomUUID, which the SDK uses.
+    if (window.crypto && !crypto.randomUUID && crypto.getRandomValues) {
+      crypto.randomUUID = () => '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+    }
+
+    // Auth methods may resolve with {data, error} or throw, depending on adapter.
+    // A lost connection is retried; a slow reply is not (it may have gone through).
+    async function authCall(fn, opts = {}) {
+      return withRetry(async () => {
+        const res = await withTimeout(fn());
+        if (res && res.error) throw res.error;
+        return res && 'data' in res ? res.data : res;
+      }, { retryTimeouts: false, ...opts });
+    }
+    async function rpc(name, params, opts) {
+      return withRetry(async () => {
+        const { data, error } = await withTimeout(client.rpc(name, params));
+        if (error) throw error;
+        return data;
+      }, opts);
     }
 
     // ---------------------------------------------------------------- phone
@@ -1057,9 +1095,11 @@
 
     async function fetchMySpin() {
       // RLS only returns the signed-in user's own row.
-      const { data, error } = await withTimeout(client.from('carnival_spins').select(SPIN_COLUMNS).limit(1));
-      if (error) throw error;
-      return data && data.length ? data[0] : null;
+      return withRetry(async () => {
+        const { data, error } = await withTimeout(client.from('carnival_spins').select(SPIN_COLUMNS).limit(1));
+        if (error) throw error;
+        return data && data.length ? data[0] : null;
+      });
     }
 
     // ---------------------------------------------------------------- flows
@@ -1312,9 +1352,16 @@
 
     // ---------------------------------------------------------------- boot
     async function loadSdk() {
+      // Own copy (served with this site) first; public CDNs as backup. Two rounds.
       let lastErr;
-      for (const url of NEON_SDK_URLS) {
-        try { return await withTimeout(import(url), 20000); } catch (err) { lastErr = err; console.warn('SDK load failed from', url, err); }
+      for (let round = 0; round < 2; round++) {
+        for (const url of NEON_SDK_URLS) {
+          await waitOnline();
+          // A failed module load is cached by the browser, so retry our own copy under a fresh URL.
+          const u = round && url.startsWith('./') ? url + '?retry=' + Date.now() : url;
+          try { return await withTimeout(import(u), 20000); } catch (err) { lastErr = err; console.warn('SDK load failed from', url, err); }
+        }
+        await new Promise((r) => setTimeout(r, 1500));
       }
       throw lastErr || new Error('Could not load the Neon SDK');
     }
@@ -1327,7 +1374,12 @@
       if (NEON_AUTH_URL.includes('ep-your-endpoint') || NEON_DATA_API_URL.includes('ep-your-endpoint')) {
         return fatal('Setup needed: set NEON_AUTH_URL and NEON_DATA_API_URL at the top of index.html.');
       }
-      if (!navigator.onLine) return fatal('You appear to be offline. Connect to the internet and try again.');
+      if (navigator.onLine === false) {
+        setLoading('Waiting for internet…');
+        await waitOnline(60000);
+        if (navigator.onLine === false) return fatal('You appear to be offline. Turn on mobile data or Wi-Fi, then tap Try again.');
+        setLoading('Loading…');
+      }
 
       try {
         const { createClient } = await loadSdk();
