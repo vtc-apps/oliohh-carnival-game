@@ -58,7 +58,7 @@ INSERT INTO public.carnival_prizes (id, label, weight, remaining, is_win, active
   ('bogo',           'Buy 1 get 1 free',                             8, NULL, true,  true, 5),
   ('off10_online',   '10% off on oliohh.in',                        14, NULL, true,  true, 6),
   ('off10_code',     '10% off coupon code',                         14, NULL, true,  true, 7),
-  ('better_luck',    'Better luck next time',                       30, NULL, false, true, 8)
+  ('better_luck',    'Better luck next time',                       70, NULL, false, true, 8)
 ON CONFLICT (id) DO UPDATE
   SET label      = EXCLUDED.label,
       weight     = EXCLUDED.weight,
@@ -87,6 +87,18 @@ CREATE TABLE IF NOT EXISTS public.carnival_prize_groups (
   total_cap   integer CHECK (total_cap IS NULL OR total_cap >= 0),  -- NULL = no event limit
   sort_order  integer NOT NULL DEFAULT 0
 );
+-- Event hours (India time) used to spread each day's prizes evenly:
+-- by any moment, a group can only have given out its share of the
+-- daily limit for the time passed, plus pace_buffer. Example: 30 free
+-- pasta a day over 11 hours = about 3 an hour.
+CREATE TABLE IF NOT EXISTS public.carnival_settings (
+  id          int PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  day_start   time NOT NULL DEFAULT '11:00',
+  day_end     time NOT NULL DEFAULT '22:00' CHECK (day_end > day_start),
+  pace_buffer int  NOT NULL DEFAULT 2 CHECK (pace_buffer >= 0)
+);
+INSERT INTO public.carnival_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO public.carnival_prize_groups (id, label, daily_cap, total_cap, sort_order) VALUES
   ('free_pasta', 'Free pasta',   30,  60, 1),
   ('bogo',       'Buy 1 Get 1',  40,  80, 2),
@@ -201,6 +213,7 @@ CREATE INDEX IF NOT EXISTS carnival_staff_attempts_user_idx
 -- ---------------------------------------------------------------------
 REVOKE ALL ON public.carnival_prizes         FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_prize_groups   FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON public.carnival_settings       FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_coupon_pool    FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_spins          FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_staff_config   FROM PUBLIC, authenticated, anonymous;
@@ -215,6 +228,7 @@ GRANT SELECT ON public.carnival_spins TO authenticated;
 -- 5. ROW-LEVEL SECURITY
 -- ---------------------------------------------------------------------
 ALTER TABLE public.carnival_prize_groups   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.carnival_settings       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.carnival_coupon_pool    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.carnival_prizes         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.carnival_spins          ENABLE ROW LEVEL SECURITY;
@@ -383,27 +397,49 @@ END;
 $$;
 
 -- Is this prize group still open right now? (internal; used by the draw)
+-- Closed when today's limit, the event limit or the code pool is used
+-- up, or when the group is ahead of schedule for the time of day (see
+-- carnival_settings), so prizes are spread across the whole day.
 CREATE OR REPLACE FUNCTION public.carnival_group_open(p_group text)
 RETURNS boolean
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-  SELECT coalesce((
-    SELECT (g.daily_cap IS NULL OR
-             (SELECT count(*) FROM carnival_spins s JOIN carnival_prizes p ON p.id = s.prize_id
-               WHERE p.group_id = g.id
-                 AND s.created_at >= ((now() AT TIME ZONE 'Asia/Kolkata')::date)::timestamp AT TIME ZONE 'Asia/Kolkata'
-                 AND s.created_at <  ((now() AT TIME ZONE 'Asia/Kolkata')::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'
-             ) < g.daily_cap)
-       AND (g.total_cap IS NULL OR
-             (SELECT count(*) FROM carnival_spins s JOIN carnival_prizes p ON p.id = s.prize_id
-               WHERE p.group_id = g.id) < g.total_cap)
-       AND (NOT EXISTS (SELECT 1 FROM carnival_coupon_pool c WHERE c.group_id = g.id) OR
-            EXISTS (SELECT 1 FROM carnival_coupon_pool c WHERE c.group_id = g.id
-                     AND NOT EXISTS (SELECT 1 FROM carnival_spins s WHERE s.coupon_code = c.code)))
-      FROM carnival_prize_groups g WHERE g.id = p_group), true);
+DECLARE
+  g        carnival_prize_groups%ROWTYPE;
+  cfg      carnival_settings%ROWTYPE;
+  v_now    timestamp := now() AT TIME ZONE 'Asia/Kolkata';
+  v_day0   timestamptz := ((now() AT TIME ZONE 'Asia/Kolkata')::date)::timestamp AT TIME ZONE 'Asia/Kolkata';
+  v_today  bigint;
+  v_frac   double precision;
+BEGIN
+  SELECT * INTO g FROM carnival_prize_groups WHERE id = p_group;
+  IF NOT FOUND THEN RETURN true; END IF;
+
+  IF g.total_cap IS NOT NULL AND (SELECT count(*) FROM carnival_spins s JOIN carnival_prizes p ON p.id = s.prize_id
+                                   WHERE p.group_id = g.id) >= g.total_cap THEN
+    RETURN false;
+  END IF;
+  IF EXISTS (SELECT 1 FROM carnival_coupon_pool c WHERE c.group_id = g.id)
+     AND NOT EXISTS (SELECT 1 FROM carnival_coupon_pool c WHERE c.group_id = g.id
+                      AND NOT EXISTS (SELECT 1 FROM carnival_spins s WHERE s.coupon_code = c.code)) THEN
+    RETURN false;
+  END IF;
+  IF g.daily_cap IS NULL THEN RETURN true; END IF;
+
+  SELECT count(*) INTO v_today FROM carnival_spins s JOIN carnival_prizes p ON p.id = s.prize_id
+   WHERE p.group_id = g.id AND s.created_at >= v_day0 AND s.created_at < v_day0 + interval '1 day';
+  IF v_today >= g.daily_cap THEN RETURN false; END IF;
+
+  -- Pacing: share of the day's limit allowed so far.
+  SELECT * INTO cfg FROM carnival_settings WHERE id = 1;
+  IF NOT FOUND THEN RETURN true; END IF;
+  v_frac := extract(epoch FROM (v_now::time - cfg.day_start)) / extract(epoch FROM (cfg.day_end - cfg.day_start));
+  v_frac := least(1, greatest(0, v_frac));
+  RETURN v_today < floor(g.daily_cap * v_frac) + cfg.pace_buffer;
+END;
 $$;
 
 -- ---------------------------------------------------------------------

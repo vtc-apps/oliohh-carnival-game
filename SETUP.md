@@ -111,3 +111,10 @@ Each customer on the dashboard has a **Delete** button (tap twice to confirm). I
 10% off winners get a code from a fixed list of 100 (`OLIOHH10-XXXXX`) kept in `carnival_coupon_pool`. Add all 100 to the oliohh.in Shopify store as one 10% discount so they work at checkout. A code counts as given while a spin holds it, so deleting that customer on the dashboard frees the code for the next 10% off winner. If every code is given out, the 10% off prizes stop being drawn. The dashboard lists every code with who has it and can download them as a CSV.
 
 The code list is **not** in this public repo, because anyone could use the codes. Get it from the dashboard. To add more codes: `SELECT carnival_fill_coupon_pool('off10', 150);` (then add the new ones to Shopify).
+
+### Prizes spread across the day (Dec 9)
+
+- About **half of all spins** land on "Better luck next time" (its wheel weight is 70 out of 140).
+- Each day's limit (30 free pasta, 40 Buy 1 Get 1, 50 10% off) is **paced over the event hours** in `carnival_settings` (default 11:00 to 22:00 India time). At any moment a prize can only have gone out in proportion to the time passed, plus 2 spare (`pace_buffer`). If a prize is ahead of schedule, that spin gives one of the other prizes or "Better luck next time". Example: at 1 PM (2 of 11 hours) at most 30 × 2/11 + 2 = 7 free pastas.
+- Change the hours: `UPDATE carnival_settings SET day_start = '10:00', day_end = '21:00';`
+- Existing projects: apply `migration-2026-12-09-pacing.sql`.
