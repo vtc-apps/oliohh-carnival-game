@@ -388,6 +388,15 @@
 
         <h3>Registered, yet to spin (<span id="waitCount">0</span>)</h3>
         <ul class="rows" id="waitList"></ul>
+
+        <div id="resetBox" class="hidden" style="margin-top:22px;padding:14px;border:2px dashed var(--red);background:var(--white)">
+          <h3 style="margin-top:0">Before the event: clear test data</h3>
+          <p class="hint" style="margin-top:0">Deletes <strong>every</strong> spin and registration so the event starts from zero: all prize limits and all 10% off codes come back, and test phones can play again. Works only before <span id="resetUntil"></span>. Type RESET to confirm.</p>
+          <form id="resetForm" novalidate style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input class="input" id="resetInput" type="text" autocomplete="off" autocapitalize="characters" placeholder="Type RESET" style="flex:1 1 140px;min-width:0" />
+            <button class="del-btn" type="submit" id="resetBtn" style="min-height:44px">Clear all test data</button>
+          </form>
+        </div>
         <p class="hint" style="margin-top:14px">Updates every 30 seconds. Deleting a customer removes their details and spin, so they can sign in and play again, and any prize they won goes back into today's limit. To redeem a coupon, use the <a href="redeem.html" style="color:var(--red);font-weight:700">prize counter</a>.</p>
       </section>
     </div>
@@ -554,6 +563,9 @@
       renderSpins();
 
       renderCodes();
+      const canReset = data.event_start && data.today && data.today < data.event_start;
+      $('resetBox').classList.toggle('hidden', !canReset);
+      if (canReset) $('resetUntil').textContent = new Date(data.event_start + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ' (the event day)';
       const wl = $('waitList'); wl.textContent = '';
       const waiting = data.waiting || [];
       $('waitCount').textContent = waiting.length;
@@ -753,6 +765,22 @@
     $('loginForm').addEventListener('submit', onLogin);
     $('showPassBtn').addEventListener('click', () => { const i = $('passInput'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; $('showPassBtn').textContent = show ? 'Hide' : 'Show'; });
     $('refreshBtn').addEventListener('click', () => { armAutoLock(); load(); });
+    $('resetForm').addEventListener('submit', async (e) => {
+      e.preventDefault(); armAutoLock();
+      const v = $('resetInput').value.trim().toUpperCase();
+      if (v !== 'RESET') { toast('Type RESET to confirm.', 'error'); return; }
+      const b = $('resetBtn'); b.disabled = true; b.textContent = 'Clearing…';
+      try {
+        const res = await rpc('carnival_admin_reset_test_data', { p_token: token, p_confirm: 'RESET' });
+        if (res.status === 'expired') return handleStatus('expired');
+        if (res.status === 'reset') toast(`Cleared ${res.spins} spins and ${res.players} registrations.`, 'success');
+        else if (res.status === 'event_started') toast('The event has started, so test data can no longer be cleared here.', 'error');
+        else toast('Not cleared.', 'error');
+        $('resetInput').value = '';
+        await load({ quiet: true });
+      } catch (err) { toast(friendly(err), 'error'); }
+      finally { b.disabled = false; b.textContent = 'Clear all test data'; }
+    });
     $('csvBtn').addEventListener('click', () => { armAutoLock(); downloadCsv(); });
     $('filterInput').addEventListener('input', () => { shown = 100; armAutoLock(); renderSpins(); });
     $('filters').addEventListener('click', (e) => {

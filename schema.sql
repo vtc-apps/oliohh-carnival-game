@@ -95,8 +95,10 @@ CREATE TABLE IF NOT EXISTS public.carnival_settings (
   id          int PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   day_start   time NOT NULL DEFAULT '11:00',
   day_end     time NOT NULL DEFAULT '22:00' CHECK (day_end > day_start),
-  pace_buffer int  NOT NULL DEFAULT 2 CHECK (pace_buffer >= 0)
+  pace_buffer int  NOT NULL DEFAULT 2 CHECK (pace_buffer >= 0),
+  event_start date DEFAULT '2026-12-19'  -- "Clear all test data" works only before this day
 );
+ALTER TABLE public.carnival_settings ADD COLUMN IF NOT EXISTS event_start date DEFAULT '2026-12-19';
 INSERT INTO public.carnival_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.carnival_prize_groups (id, label, daily_cap, total_cap, sort_order) VALUES
@@ -857,6 +859,7 @@ BEGIN
                        WHERE NOT EXISTS (SELECT 1 FROM carnival_spins x WHERE x.user_id = pl.user_id)))
         FROM carnival_spins s LEFT JOIN carnival_prizes p ON p.id = s.prize_id),
     'today', (now() AT TIME ZONE 'Asia/Kolkata')::date,
+    'event_start', (SELECT event_start FROM carnival_settings WHERE id = 1),
     'codes', coalesce((
       SELECT jsonb_agg(jsonb_build_object('code', c.code, 'seq', c.seq,
                'full_name', s.full_name, 'phone', s.phone, 'redeemed', s.redeemed, 'assigned_at', s.created_at)
@@ -1092,6 +1095,48 @@ BEGIN
 END;
 $$;
 
+-- Staff: wipe all spins and registrations left over from testing.
+-- Only works before the event starts (carnival_settings.event_start,
+-- India date), so it can't be used by mistake during the event.
+-- Prize limits and 10% off codes are counted from spins, so they all
+-- come back. p_confirm must be 'RESET'.
+CREATE OR REPLACE FUNCTION public.carnival_admin_reset_test_data(p_token text, p_confirm text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_start   date;
+  v_spins   int;
+  v_players int;
+BEGIN
+  IF p_token IS NULL OR p_token !~ '^[0-9a-f]{64}$' OR NOT EXISTS (
+       SELECT 1 FROM carnival_admin_sessions
+        WHERE token_hash = encode(digest(p_token, 'sha256'), 'hex') AND expires_at > now()) THEN
+    RETURN jsonb_build_object('status', 'expired');
+  END IF;
+  IF p_confirm IS DISTINCT FROM 'RESET' THEN
+    RETURN jsonb_build_object('status', 'not_confirmed');
+  END IF;
+  SELECT event_start INTO v_start FROM carnival_settings WHERE id = 1;
+  IF v_start IS NULL OR (now() AT TIME ZONE 'Asia/Kolkata')::date >= v_start THEN
+    RETURN jsonb_build_object('status', 'event_started', 'event_start', v_start);
+  END IF;
+
+  PERFORM 1 FROM carnival_prize_groups ORDER BY id FOR UPDATE;
+  UPDATE carnival_prizes p SET remaining = p.remaining + x.n, updated_at = now()
+    FROM (SELECT prize_id, count(*) n FROM carnival_spins GROUP BY prize_id) x
+   WHERE p.id = x.prize_id AND p.remaining IS NOT NULL;
+  DELETE FROM carnival_spins;
+  GET DIAGNOSTICS v_spins = ROW_COUNT;
+  DELETE FROM carnival_players;
+  GET DIAGNOSTICS v_players = ROW_COUNT;
+  RETURN jsonb_build_object('status', 'reset', 'spins', v_spins, 'players', v_players);
+END;
+$$;
+
 -- 7i. Game: is this browser's device still locked? Lets a phone play again
 --     after staff delete the customer who spun on it.
 CREATE OR REPLACE FUNCTION public.carnival_device_status(p_device_id text)
@@ -1173,6 +1218,7 @@ REVOKE ALL ON FUNCTION public.carnival_admin_login(text, text)      FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_admin_dashboard(text)        FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_admin_logout(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_admin_delete_player(text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_admin_reset_test_data(text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_device_status(text)          FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_fill_coupon_pool(text, int) FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON FUNCTION public.carnival_staff_login(text)           FROM PUBLIC;
@@ -1197,6 +1243,7 @@ GRANT EXECUTE ON FUNCTION public.carnival_admin_login(text, text)  TO anonymous,
 GRANT EXECUTE ON FUNCTION public.carnival_admin_dashboard(text)    TO anonymous, authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_admin_logout(text)       TO anonymous, authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_admin_delete_player(text, text) TO anonymous, authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_admin_reset_test_data(text, text) TO anonymous, authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_device_status(text)      TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_login(text)        TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_lookup(text, text) TO authenticated;

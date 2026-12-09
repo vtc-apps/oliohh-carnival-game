@@ -118,3 +118,10 @@ The code list is **not** in this public repo, because anyone could use the codes
 - Each day's limit (30 free pasta, 60 challenges, 40 Buy 1 Get 1, 50 10% off) is **paced over the event hours** in `carnival_settings` (default 11:00 to 22:00 India time). At any moment a prize can only have gone out in proportion to the time passed, plus 2 spare (`pace_buffer`). If a prize is ahead of schedule, that spin gives one of the other prizes or "Better luck next time". Example: at 1 PM (2 of 11 hours) at most 30 × 2/11 + 2 = 7 free pastas.
 - Change the hours: `UPDATE carnival_settings SET day_start = '10:00', day_end = '21:00';`
 - Existing projects: apply `migration-2026-12-09-pacing.sql`.
+
+### Testing before the event (19 and 20 Dec 2026)
+
+- Test freely before 19 Dec. Test spins count against the limits and hold 10% off codes until cleared, so before the event open the staff dashboard and use **Clear all test data** (type RESET). It deletes every spin and registration: all limits and codes come back, and test phones can play again.
+- The button only works before `carnival_settings.event_start` (19 Dec, India date) and disappears from that day, so it can't be used by mistake during the event.
+- The 10% off codes on oliohh.in only work from 19 to 26 Dec, so test codes can't be used on the website early.
+- Existing projects: apply `migration-2026-12-09-test-reset.sql`.
