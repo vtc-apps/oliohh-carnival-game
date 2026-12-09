@@ -58,7 +58,7 @@ INSERT INTO public.carnival_prizes (id, label, weight, remaining, is_win, active
   ('bogo',           'Buy 1 get 1 free',                             8, NULL, true,  true, 5),
   ('off10_online',   '10% off on oliohh.in',                        14, NULL, true,  true, 6),
   ('off10_code',     '10% off coupon code',                         14, NULL, true,  true, 7),
-  ('better_luck',    'Better luck next time',                       25, NULL, false, true, 8)
+  ('better_luck',    'Better luck next time',                       48, NULL, false, true, 8)
 ON CONFLICT (id) DO UPDATE
   SET label      = EXCLUDED.label,
       weight     = EXCLUDED.weight,
