@@ -99,6 +99,12 @@ CREATE TABLE IF NOT EXISTS public.carnival_settings (
   event_start date DEFAULT '2026-12-19'  -- "Clear all test data" works only before this day
 );
 ALTER TABLE public.carnival_settings ADD COLUMN IF NOT EXISTS event_start date DEFAULT '2026-12-19';
+-- Anti-cheat settings:
+--   event_end : last day (India date) anyone can register or spin.
+--   venue_key : if set, players must open the game from the stall QR code
+--               (game link ending ?k=<venue_key>). NULL = off.
+ALTER TABLE public.carnival_settings ADD COLUMN IF NOT EXISTS event_end date DEFAULT '2026-12-20';
+ALTER TABLE public.carnival_settings ADD COLUMN IF NOT EXISTS venue_key text;
 INSERT INTO public.carnival_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.carnival_prize_groups (id, label, daily_cap, total_cap, sort_order) VALUES
@@ -150,6 +156,9 @@ CREATE INDEX IF NOT EXISTS carnival_spins_created_at_idx ON public.carnival_spin
 ALTER TABLE public.carnival_spins ADD COLUMN IF NOT EXISTS device_id text;
 CREATE INDEX IF NOT EXISTS carnival_spins_prize_time_idx ON public.carnival_spins (prize_id, created_at);
 CREATE INDEX IF NOT EXISTS carnival_spins_device_idx ON public.carnival_spins (device_id) WHERE device_id IS NOT NULL;
+-- One spin per real inbox: Gmail dots/"+tags" and other "+tags" collapse to one key.
+ALTER TABLE public.carnival_spins ADD COLUMN IF NOT EXISTS email_key text;
+CREATE UNIQUE INDEX IF NOT EXISTS carnival_spins_email_key_idx ON public.carnival_spins (email_key) WHERE email_key IS NOT NULL;
 
 -- ---------------------------------------------------------------------
 -- 2b. PLAYERS: name + mobile captured at sign-up (before any spin), so
@@ -285,7 +294,11 @@ BEGIN
   ELSIF length(d) = 11 AND left(d, 1) = '0' THEN
     d := substr(d, 2);
   END IF;
-  IF d ~ '^[6-9][0-9]{9}$' THEN
+  IF d ~ '^[6-9][0-9]{9}$'
+     AND d !~ '^(.)\1{9}$'                                   -- 9999999999
+     AND d !~ '^(..)\1{4}$' AND d !~ '^(.....)\1$'          -- 9898989898, 9876598765
+     AND position(d IN '98765432109876543210') = 0           -- 9876543210
+     AND position(d IN '01234567890123456789') = 0 THEN      -- 6789012345
     RETURN d;
   END IF;
   RETURN NULL;
@@ -370,6 +383,14 @@ BEGIN
            (SELECT max(attempted_at) FROM carnival_staff_attempts
              WHERE user_id = v_uid AND success), '-infinity');
   IF v_failures >= max_failures THEN
+    RETURN 'locked';
+  END IF;
+  -- Guessing with many accounts: after 30 wrong PINs in 15 minutes from all
+  -- accounts together, only accounts that already got in today may try.
+  IF (SELECT count(*) FROM carnival_staff_attempts
+       WHERE NOT success AND attempted_at > now() - lock_window) >= 30
+     AND NOT EXISTS (SELECT 1 FROM carnival_staff_attempts
+                      WHERE user_id = v_uid AND success AND attempted_at > now() - interval '18 hours') THEN
     RETURN 'locked';
   END IF;
 
@@ -476,6 +497,90 @@ BEGIN
 END;
 $$;
 
+-- Anti-cheat helpers --------------------------------------------------
+-- Same inbox = same key: lower-case, drop "+tag", and for Gmail drop dots.
+CREATE OR REPLACE FUNCTION public.carnival_email_key(p_email text)
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  e text := lower(btrim(coalesce(p_email, '')));
+  l text;
+  d text;
+BEGIN
+  IF e = '' THEN RETURN NULL; END IF;
+  IF position('@' IN e) = 0 THEN RETURN e; END IF;
+  l := split_part(split_part(e, '@', 1), '+', 1);
+  d := split_part(e, '@', 2);
+  IF d IN ('gmail.com', 'googlemail.com') THEN
+    l := replace(l, '.', '');
+    d := 'gmail.com';
+  END IF;
+  RETURN l || '@' || d;
+END;
+$$;
+
+-- Throwaway inbox services (sign-up without a real email).
+CREATE OR REPLACE FUNCTION public.carnival_is_disposable_email(p_email text)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT split_part(lower(coalesce(p_email, '')), '@', 2) = ANY (ARRAY[
+    'mailinator.com','yopmail.com','yopmail.net','yopmail.fr','guerrillamail.com','guerrillamail.info',
+    'guerrillamail.net','guerrillamail.org','sharklasers.com','grr.la','10minutemail.com','10minutemail.net',
+    'temp-mail.org','temp-mail.io','tempmail.com','tempmail.net','tempmail.dev','tempmailo.com','throwawaymail.com',
+    'trashmail.com','trashmail.de','getnada.com','nada.email','dispostable.com','maildrop.cc','mailnesia.com',
+    'mintemail.com','fakeinbox.com','emailondeck.com','moakt.com','tempail.com','mohmal.com','mail.tm','mail.gw',
+    'tmpmail.org','tmpmail.net','inboxkitten.com','spamgourmet.com','mytemp.email','tempr.email','discard.email',
+    'burnermail.io','1secmail.com','1secmail.net','1secmail.org','emailfake.com','crazymailing.com',
+    'minuteinbox.com','cs.email','tempinbox.com','mailcatch.com','spam4.me','byom.de','luxusmail.org',
+    'dropmail.me','emltmp.com','tmail.ws','txcct.com','vomoto.com','mailpoof.com','fexpost.com','kzccv.com'
+  ]);
+$$;
+
+-- Checks every player must pass before registering or spinning. Raises:
+--   EVENT_OVER, VENUE_KEY_REQUIRED, EMAIL_NOT_VERIFIED, DISPOSABLE_EMAIL,
+--   EMAIL_ALREADY_PLAYED. Returns the sign-in email and its inbox key.
+CREATE OR REPLACE FUNCTION public.carnival_player_gate(p_uid text, p_venue_key text,
+                                                      OUT o_email text, OUT o_email_key text)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  s          carnival_settings%ROWTYPE;
+  v_verified boolean;
+  v_today    date := (now() AT TIME ZONE 'Asia/Kolkata')::date;
+BEGIN
+  SELECT * INTO s FROM carnival_settings WHERE id = 1;
+  IF s.event_end IS NOT NULL AND v_today > s.event_end THEN
+    RAISE EXCEPTION 'EVENT_OVER' USING ERRCODE = 'P0001';
+  END IF;
+  IF s.venue_key IS NOT NULL AND upper(btrim(coalesce(p_venue_key, ''))) IS DISTINCT FROM upper(s.venue_key) THEN
+    RAISE EXCEPTION 'VENUE_KEY_REQUIRED' USING ERRCODE = 'P0001';
+  END IF;
+  -- Only inboxes that proved they are real (email code or Google). Blocks
+  -- password sign-ups made straight against the auth API with fake emails.
+  SELECT u.email, u."emailVerified" INTO o_email, v_verified
+    FROM neon_auth."user" u WHERE u.id::text = p_uid;
+  IF o_email IS NULL OR NOT coalesce(v_verified, false) THEN
+    RAISE EXCEPTION 'EMAIL_NOT_VERIFIED' USING ERRCODE = '28000';
+  END IF;
+  o_email_key := carnival_email_key(o_email);
+  IF carnival_is_disposable_email(o_email_key) THEN
+    RAISE EXCEPTION 'DISPOSABLE_EMAIL' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM carnival_spins WHERE email_key = o_email_key AND user_id <> p_uid) THEN
+    RAISE EXCEPTION 'EMAIL_ALREADY_PLAYED' USING ERRCODE = 'P0001';
+  END IF;
+END;
+$$;
+
 -- ---------------------------------------------------------------------
 -- 7. PUBLIC API FUNCTIONS (called from the browser via client.rpc)
 -- ---------------------------------------------------------------------
@@ -533,7 +638,9 @@ $$;
 --       status = 'already_spun' -> this account already has a spin (row returned)
 --       status = 'phone_taken'  -> phone used by another account (masked info)
 DROP FUNCTION IF EXISTS public.carnival_claim_spin(text, text);
-CREATE OR REPLACE FUNCTION public.carnival_claim_spin(p_full_name text, p_phone text, p_device_id text DEFAULT NULL)
+DROP FUNCTION IF EXISTS public.carnival_claim_spin(text, text, text);
+CREATE OR REPLACE FUNCTION public.carnival_claim_spin(p_full_name text, p_phone text, p_device_id text DEFAULT NULL,
+                                                     p_venue_key text DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -550,6 +657,7 @@ DECLARE
   v_pick    double precision;
   v_prize   carnival_prizes%ROWTYPE;
   v_gender  text;
+  v_email_key text;
   v_pick_id text;
   v_coupon  text;
   v_try     int := 0;
@@ -575,7 +683,23 @@ BEGIN
 
   SELECT * INTO r FROM carnival_spins WHERE user_id = v_uid;
   IF FOUND THEN
-    RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' - 'device_id' || jsonb_build_object('status', 'already_spun');
+    RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' - 'device_id' - 'email_key' || jsonb_build_object('status', 'already_spun');
+  END IF;
+
+  -- Anti-cheat: event dates, stall QR key, real (verified, non-throwaway) inbox,
+  -- one spin per inbox (Gmail dots / +tags count as the same inbox).
+  SELECT g.o_email, g.o_email_key INTO v_email, v_email_key FROM carnival_player_gate(v_uid, p_venue_key) g;
+  PERFORM pg_advisory_xact_lock(hashtextextended('carnival_email:' || v_email_key, 0));
+  IF EXISTS (SELECT 1 FROM carnival_spins WHERE email_key = v_email_key) THEN
+    RAISE EXCEPTION 'EMAIL_ALREADY_PLAYED' USING ERRCODE = 'P0001';
+  END IF;
+  -- Must have saved name, mobile and gender first (no skipping the details step).
+  SELECT gender INTO v_gender FROM carnival_players WHERE user_id = v_uid AND phone = v_phone AND gender IS NOT NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'NOT_REGISTERED' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_device IS NULL THEN
+    RAISE EXCEPTION 'DEVICE_REQUIRED' USING ERRCODE = '22023';
   END IF;
 
   -- One spin per device: another account already spun on this browser.
@@ -604,14 +728,6 @@ BEGIN
     );
   END IF;
 
-  -- Best-effort: record the sign-in email for the booth (Neon Auth
-  -- stores users in neon_auth."user"). Ignored if unavailable.
-  BEGIN
-    EXECUTE 'SELECT email FROM neon_auth."user" WHERE id::text = $1' INTO v_email USING v_uid;
-  EXCEPTION WHEN OTHERS THEN
-    v_email := NULL;
-  END;
-
   -- Lock in-stock prize rows so two concurrent winners can't both take
   -- the last unit of a limited prize.
   -- Serialise draws so stock and daily caps can't be overshot.
@@ -620,8 +736,6 @@ BEGIN
    WHERE active AND weight > 0 AND (remaining IS NULL OR remaining > 0)
    ORDER BY id
    FOR UPDATE;
-
-  SELECT gender INTO v_gender FROM carnival_players WHERE user_id = v_uid;
 
   SELECT coalesce(sum(carnival_prize_weight(id, v_gender)), 0) INTO v_total
     FROM carnival_prizes
@@ -665,8 +779,8 @@ BEGIN
     END IF;
     v_coupon := coalesce(v_coupon, carnival_random_coupon());
     BEGIN
-      INSERT INTO carnival_spins (user_id, email, full_name, phone, prize_id, prize_label, coupon_code, device_id)
-      VALUES (v_uid, v_email, v_name, v_phone, v_prize.id, v_prize.label, v_coupon, v_device)
+      INSERT INTO carnival_spins (user_id, email, full_name, phone, prize_id, prize_label, coupon_code, device_id, email_key)
+      VALUES (v_uid, v_email, v_name, v_phone, v_prize.id, v_prize.label, v_coupon, v_device, v_email_key)
       RETURNING * INTO r;
       EXIT;
     EXCEPTION WHEN unique_violation THEN
@@ -678,7 +792,7 @@ BEGIN
     END;
   END LOOP;
 
-  RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' - 'device_id' || jsonb_build_object('status', 'won');
+  RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' - 'device_id' - 'email_key' || jsonb_build_object('status', 'won');
 END;
 $$;
 
@@ -690,9 +804,11 @@ $$;
 --     offers" tick (NULL = leave as it was).
 DROP FUNCTION IF EXISTS public.carnival_register(text, text, text);
 DROP FUNCTION IF EXISTS public.carnival_register(text, text, text, boolean);
+DROP FUNCTION IF EXISTS public.carnival_register(text, text, text, boolean, text);
 CREATE OR REPLACE FUNCTION public.carnival_register(p_full_name text, p_phone text, p_device_id text DEFAULT NULL,
                                                    p_marketing_consent boolean DEFAULT NULL,
-                                                   p_gender text DEFAULT NULL)
+                                                   p_gender text DEFAULT NULL,
+                                                   p_venue_key text DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -718,11 +834,15 @@ BEGIN
     RAISE EXCEPTION 'INVALID_PHONE' USING ERRCODE = '22023';
   END IF;
 
-  BEGIN
-    EXECUTE 'SELECT email FROM neon_auth."user" WHERE id::text = $1' INTO v_email USING v_uid;
-  EXCEPTION WHEN OTHERS THEN
-    v_email := NULL;
-  END;
+  -- Returning player: show their result, whatever else has changed.
+  SELECT * INTO r FROM carnival_spins WHERE user_id = v_uid;
+  IF FOUND THEN
+    RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' - 'device_id' - 'email_key' || jsonb_build_object('status', 'already_spun');
+  END IF;
+  IF v_gender IS NULL THEN
+    RAISE EXCEPTION 'INVALID_GENDER' USING ERRCODE = '22023';
+  END IF;
+  SELECT g.o_email INTO v_email FROM carnival_player_gate(v_uid, p_venue_key) g;
 
   INSERT INTO carnival_players (user_id, email, full_name, phone, device_id, marketing_consent, consent_at, gender)
   VALUES (v_uid, v_email, v_name, v_phone, v_device, coalesce(p_marketing_consent, false),
@@ -737,11 +857,6 @@ BEGIN
                           WHEN p_marketing_consent THEN coalesce(carnival_players.consent_at, now())
                           ELSE NULL END,
         updated_at = now();
-
-  SELECT * INTO r FROM carnival_spins WHERE user_id = v_uid;
-  IF FOUND THEN
-    RETURN to_jsonb(r) - 'user_id' - 'redeemed_by' - 'device_id' || jsonb_build_object('status', 'already_spun');
-  END IF;
 
   IF v_device IS NOT NULL THEN
     SELECT * INTO r FROM carnival_spins WHERE device_id = v_device ORDER BY created_at LIMIT 1;
@@ -1248,8 +1363,8 @@ REVOKE ALL ON FUNCTION public.carnival_mask_coupon(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_check_staff_pin(text)       FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_set_staff_pin(text)         FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_check_phone(text)           FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.carnival_claim_spin(text, text, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.carnival_register(text, text, text, boolean, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_claim_spin(text, text, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_register(text, text, text, boolean, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_dashboard(text)       FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_dashboard_data()             FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON FUNCTION public.carnival_group_open(text)              FROM PUBLIC, authenticated, anonymous;
@@ -1262,6 +1377,9 @@ REVOKE ALL ON FUNCTION public.carnival_admin_delete_player(text, text) FROM PUBL
 REVOKE ALL ON FUNCTION public.carnival_admin_reset_test_data(text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_device_status(text)          FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_fill_coupon_pool(text, int) FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON FUNCTION public.carnival_email_key(text)            FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON FUNCTION public.carnival_is_disposable_email(text)  FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON FUNCTION public.carnival_player_gate(text, text)    FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON FUNCTION public.carnival_staff_login(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_lookup(text, text)    FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_redeem(text, text)    FROM PUBLIC;
@@ -1275,8 +1393,8 @@ REVOKE ALL ON FUNCTION public.carnival_check_staff_pin(text)  FROM authenticated
 REVOKE ALL ON FUNCTION public.carnival_set_staff_pin(text)    FROM authenticated, anonymous;
 
 GRANT EXECUTE ON FUNCTION public.carnival_check_phone(text)        TO authenticated;
-GRANT EXECUTE ON FUNCTION public.carnival_claim_spin(text, text, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.carnival_register(text, text, text, boolean, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_claim_spin(text, text, text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_register(text, text, text, boolean, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_dashboard(text)       TO authenticated;
 -- The admin dashboard login works without a Google/email sign-in, so the
 -- anonymous role may call these three (they check the password/token).

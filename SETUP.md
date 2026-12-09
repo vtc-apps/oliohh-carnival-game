@@ -131,3 +131,14 @@ The code list is **not** in this public repo, because anyone could use the codes
 - The details screen asks for gender (Male / Female / Prefer not to say, required). Saved in `carnival_players.gender`, shown on the dashboard and in the CSV.
 - Challenge prizes depend on it (`carnival_prize_weight`): **male** players can get the **push-up** challenge; **female** and "prefer not to say" players get the **reel or pic** post challenge instead. Overall odds stay the same, and all challenges share the 60-a-day limit.
 - Existing projects: apply `migration-2026-12-09-gender.sql`.
+
+## Anti-cheat rules (Dec 2026)
+
+Enforced in the database, so they also apply to anyone calling the API directly:
+
+- **One spin per real inbox.** Only verified emails (email code or Google) can play. `name.surname+1@gmail.com`, `namesurname@gmail.com` and `n.a.m.e@gmail.com` count as the same inbox. Throwaway inbox services (mailinator, yopmail, temp-mail …) are blocked.
+- **One spin per mobile number and per phone/browser** (as before). Obvious fake numbers (9999999999, 9876543210, 9898989898 …) are rejected.
+- **No skipping the details step**: the spin only works after name, mobile and gender are saved for that account.
+- **Event window**: nobody can register or spin after `carnival_settings.event_end` (20 Dec 2026, India time). Returning players can still see their coupon.
+- **Staff PIN guessing**: 5 wrong PINs per account per 15 min, and after 30 wrong PINs from all accounts in 15 min only staff accounts that already logged in that day can try.
+- **Stall QR key (optional, off by default)**: `UPDATE carnival_settings SET venue_key = 'SORBET7' WHERE id = 1;` then print a QR for `https://vtc-apps.github.io/oliohh-carnival-game/?k=SORBET7`. Without the key the game says "scan the QR code at the stall". Turn off with `venue_key = NULL`.

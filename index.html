@@ -636,6 +636,14 @@
       document.cookie = `${LS_DEVICE}=${id}; max-age=31536000; path=/; SameSite=Lax` + (location.protocol === 'https:' ? '; Secure' : '');
       return id;
     })();
+    // Stall QR key (?k=...). Kept so it survives the sign-in steps.
+    const VENUE_KEY = (() => {
+      let k = '';
+      try { k = new URLSearchParams(location.search).get('k') || ''; } catch {}
+      k = k.replace(/[^A-Za-z0-9]/g, '').slice(0, 40);
+      try { if (k) localStorage.setItem('carnival_venue_key', k); else k = localStorage.getItem('carnival_venue_key') || ''; } catch {}
+      return k || null;
+    })();
     function maskCoupon(code) { return code ? code.replace(/^([A-Z0-9]+-).*(..)$/, '$1•••$2') : ''; }
     function rememberDevicePlayed(row) {
       try { localStorage.setItem(LS_PLAYED, JSON.stringify({ prize_id: row.prize_id, prize_label: row.prize_label, coupon_code: maskCoupon(row.coupon_code) })); } catch {}
@@ -695,6 +703,14 @@
       if (m.includes('INVALID_PHONE')) return 'Please enter a valid 10-digit Indian mobile number.';
       if (m.includes('INVALID_NAME')) return 'Please enter your full name (2–80 characters).';
       if (m.includes('NOT_SIGNED_IN') || m.includes('JWT')) return 'Your session expired. Please sign in again.';
+      if (m.includes('EMAIL_ALREADY_PLAYED')) return 'This email has already played (dots or +tags in the same email count as the same inbox). One spin per person.';
+      if (m.includes('DISPOSABLE_EMAIL')) return 'Temporary / throwaway email addresses can\'t play. Please sign in with your own email.';
+      if (m.includes('EMAIL_NOT_VERIFIED')) return 'Please sign in with the email code or Google so we know the email is yours.';
+      if (m.includes('VENUE_KEY_REQUIRED')) return 'Please scan the QR code at the Oli Ohh stall to play.';
+      if (m.includes('EVENT_OVER')) return 'The Sorbet Soirée game has ended. Thank you for visiting!';
+      if (m.includes('NOT_REGISTERED')) return 'Please fill in your details again, then spin.';
+      if (m.includes('INVALID_GENDER')) return 'Please choose an option for gender.';
+      if (m.includes('DEVICE_REQUIRED')) return 'Please allow this site to store data (turn off private browsing) and try again.';
       if (m.includes('NO_PRIZES_LEFT')) return 'All prizes have been given out. Thank you for visiting!';
       if (m.includes('INVALID_OTP') || m.includes('INVALID OTP')) return 'That code is incorrect. Please check and try again.';
       if (m.includes('OTP_EXPIRED') || m.includes('EXPIRED')) return 'That code has expired. Please request a new one.';
@@ -1156,7 +1172,7 @@
       setLoading('Saving your details…');
       let res;
       try {
-        res = await rpc('carnival_register', { p_full_name: fullName, p_phone: phone, p_device_id: DEVICE_ID, p_marketing_consent: !!consent, p_gender: gender });
+        res = await rpc('carnival_register', { p_full_name: fullName, p_phone: phone, p_device_id: DEVICE_ID, p_marketing_consent: !!consent, p_gender: gender, p_venue_key: VENUE_KEY });
       } catch (err) {
         showRegister();
         throw err;
@@ -1214,7 +1230,7 @@
       $('spinsBadge').classList.add('zero');
 
       // 1) Fire the save request at this exact moment (before any animation).
-      const request = rpc('carnival_claim_spin', { p_full_name: registration.fullName, p_phone: registration.phone, p_device_id: DEVICE_ID });
+      const request = rpc('carnival_claim_spin', { p_full_name: registration.fullName, p_phone: registration.phone, p_device_id: DEVICE_ID, p_venue_key: VENUE_KEY });
       // 2) Start the wheel immediately; it free-spins until the server answers.
       wheel.kick();
 
