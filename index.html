@@ -352,6 +352,7 @@
     body.compact header.top { margin-bottom: 4px; }
     body.compact .wheel-wrap { width: min(100%, 360px, max(220px, calc(100svh - 390px))); margin-top: 12px; }
     @media (prefers-reduced-motion: reduce) { .lights .bulbs i, .spark { animation: none; } }
+      .reset-notice { background: #e3f1e7; color: var(--success); border: 2px solid var(--success); border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -402,6 +403,7 @@
       <!-- LOGIN -->
       <section id="screen-login" class="screen hidden">
         <h2>Spin &amp; win! 🎁</h2>
+        <p class="reset-notice hidden" id="resetNotice">Your previous entry was reset by the Oli Ohh team. Sign up again below to get a new spin.</p>
         <p class="lead" id="loginLead">Step 1 of 2: sign in with your email to get your <strong>one free spin</strong> for a chance to win free pasta and offers.</p>
         <div class="alert info hidden" id="loginWho"></div>
 
@@ -658,7 +660,9 @@
     let spinInFlight = false;
 
     // ---------------------------------------------------------------- UI utils
+    let currentScreen = null;
     function show(name) {
+      currentScreen = name;
       for (const s of SCREENS) $('screen-' + s).classList.toggle('hidden', s !== name);
       document.body.classList.toggle('compact', name === 'wheel' || name === 'result');
       if (name === 'wheel') wheel.start(); else wheel.stop();
@@ -1141,6 +1145,7 @@
 
     async function afterLogin(user) {
       currentUser = user;
+      $('resetNotice').classList.add('hidden');
       $('userEmail').textContent = user.email || user.name || 'Signed in';
       $('userChip').classList.remove('hidden');
       setLoading('Checking your spin…');
@@ -1349,6 +1354,66 @@
       const data = await authCall(() => client.auth.getSession());
       return (data && (data.user || data.session?.user)) || null;
     }
+
+    // ------------------------------------------------ staff deleted this entry?
+    // While a result / "already played" screen is open, check every few seconds
+    // (and whenever the page comes back to the front). If the Oli Ohh team
+    // deleted the entry from the dashboard, clear everything saved on this
+    // phone and show a fresh sign-up straight away.
+    const WATCH_MS = 5000;
+    let watchBusy = false;
+    async function checkStillPlayed() {
+      if (watchBusy || spinInFlight || !client || document.hidden) return;
+      const scr = currentScreen;
+      if (scr !== 'result' && scr !== 'device-used' && scr !== 'phone-taken') return;
+      watchBusy = true;
+      try {
+        if (scr === 'result') {
+          const row = await fetchMySpin();
+          if (row) {
+            if (row.redeemed && !$('resultStatus').classList.contains('used')) {
+              $('resultStatus').className = 'status-pill used';
+              $('resultStatus').textContent = 'Already redeemed';
+            }
+            return;
+          }
+          if (currentScreen !== 'result') return;
+          return entryWasReset(true);
+        }
+        if (scr === 'device-used') {
+          const st = await rpc('carnival_device_status', { p_device_id: DEVICE_ID });
+          if (st.status === 'device_used' || currentScreen !== 'device-used') return;
+          return entryWasReset(false);
+        }
+        const ph = normalizePhone($('phoneInput').value);
+        if (!ph) return;
+        const r = await rpc('carnival_check_phone', { p_phone: ph });
+        if (!r.taken && currentScreen === 'phone-taken') { show('register'); toast('That number is free again. Tap Unlock my spin.', 'success'); }
+      } catch (err) {
+        console.warn('reset check failed', err);   // offline etc.: try again next time
+      } finally { watchBusy = false; }
+    }
+    async function entryWasReset(ownEntry) {
+      try { localStorage.removeItem(LS_PLAYED); localStorage.removeItem(LS_DRAFT); } catch {}
+      registration = null;
+      ['nameInput', 'phoneInput'].forEach((id) => { $(id).value = ''; });
+      document.querySelectorAll('input[name="gender"]').forEach((r) => { r.checked = false; });
+      $('consentInput').checked = false;
+      if (ownEntry) {
+        // Their own entry was deleted: start again from step 1 (sign in).
+        if (currentUser) { try { await authCall(() => client.auth.signOut()); } catch {} currentUser = null; }
+        showLogin();
+        $('resetNotice').classList.remove('hidden');
+      } else {
+        // The entry that locked this phone was deleted: this account can sign up now.
+        showRegister();
+        toast('This phone was reset. Sign up to play.', 'success');
+      }
+    }
+    setInterval(checkStillPlayed, WATCH_MS);
+    document.addEventListener('visibilitychange', checkStillPlayed);
+    window.addEventListener('focus', checkStillPlayed);
+    window.addEventListener('pageshow', checkStillPlayed);
 
     async function onSignOut() {
       try { await authCall(() => client.auth.signOut()); } catch {}
