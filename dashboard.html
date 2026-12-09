@@ -353,9 +353,15 @@
           <div class="stat"><b id="stRedeemed">0</b><span>Redeemed</span></div>
         </div>
 
-        <h3>Prizes left</h3>
+        <h3>Prizes left today <span id="todayLabel" style="font-family:var(--f-body);font-size:12px;letter-spacing:0;text-transform:none;color:var(--muted)"></span></h3>
         <table class="stock">
-          <thead><tr><th>Prize</th><th>Won</th><th class="hide-sm">Redeemed</th><th>Left</th></tr></thead>
+          <thead><tr><th>Prize</th><th>Won today</th><th>Left today</th><th>Left (2 days)</th></tr></thead>
+          <tbody id="groupBody"></tbody>
+        </table>
+
+        <h3>By wheel prize</h3>
+        <table class="stock">
+          <thead><tr><th>Prize</th><th>Won</th><th>Redeemed</th></tr></thead>
           <tbody id="stockBody"></tbody>
         </table>
 
@@ -510,17 +516,28 @@
       $('stRedeemed').textContent = t.redeemed ?? 0;
       $('updatedAt').textContent = 'Updated ' + new Date(data.generated_at || Date.now()).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 
+      $('todayLabel').textContent = data.today ? '· ' + new Date(data.today + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) + ' (India time)' : '';
+      const gb = $('groupBody'); gb.textContent = '';
+      for (const g of data.groups || []) {
+        const tr = el('tr');
+        const leftToday = g.daily_cap == null ? null : Math.max(0, g.daily_cap - g.today);
+        const leftTotal = g.total_cap == null ? null : Math.max(0, g.total_cap - g.total);
+        const left = leftTotal == null ? leftToday : leftToday == null ? leftTotal : Math.min(leftToday, leftTotal);
+        if (left === 0) tr.className = 'out';
+        else if (left != null && g.daily_cap && left / g.daily_cap <= 0.15) tr.className = 'low';
+        const name = el('td');
+        name.append(el('div', null, g.label));
+        if (g.daily_cap) { const bar = el('div', 'bar'); const i = el('i'); i.style.width = Math.round(((leftToday ?? 0) / g.daily_cap) * 100) + '%'; bar.append(i); name.append(bar); }
+        const cap = (n, c) => (c == null ? String(n) : `${n} / ${c}`);
+        tr.append(name, el('td', null, cap(g.today, g.daily_cap)),
+          el('td', 'left', left == null ? 'No limit' : left === 0 ? 'Done' : left),
+          el('td', null, leftTotal == null ? 'No limit' : leftTotal));
+        gb.append(tr);
+      }
       const tb = $('stockBody'); tb.textContent = '';
       for (const p of data.prizes || []) {
         const tr = el('tr');
-        const unlimited = p.remaining == null;
-        const total = unlimited ? 0 : p.remaining + p.given;
-        if (!unlimited && p.remaining === 0) tr.className = 'out';
-        else if (!unlimited && total > 0 && p.remaining / total <= 0.15) tr.className = 'low';
-        const name = el('td');
-        name.append(el('div', null, p.label + (p.active ? '' : ' (off)')));
-        if (!unlimited && total > 0) { const bar = el('div', 'bar'); const i = el('i'); i.style.width = Math.round((p.remaining / total) * 100) + '%'; bar.append(i); name.append(bar); }
-        tr.append(name, el('td', null, p.given), el('td', 'hide-sm', p.is_win === false ? '—' : p.redeemed), el('td', 'left', unlimited ? 'No limit' : p.remaining === 0 ? 'Out' : p.remaining));
+        tr.append(el('td', null, p.label + (p.active ? '' : ' (off)')), el('td', null, p.given), el('td', null, p.is_win === false ? '—' : p.redeemed));
         tb.append(tr);
       }
       renderSpins();

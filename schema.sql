@@ -51,11 +51,11 @@ ALTER TABLE public.carnival_prizes ADD COLUMN IF NOT EXISTS is_win boolean NOT N
 --   Keep at least one unlimited (remaining = NULL) prize so the wheel
 --   never runs dry.
 INSERT INTO public.carnival_prizes (id, label, weight, remaining, is_win, active, sort_order) VALUES
-  ('free_packet',    'Free Oli Ohh pasta packet',                    6,   60, true,  true, 1),
-  ('pushups_packet', '50 push-ups = free Oli Ohh pasta packet',      8,  100, true,  true, 2),
-  ('reel_packet',    'Reel + story = free Oli Ohh pasta packet',    10,  150, true,  true, 3),
-  ('pic_packet',     'Post a pic = free Oli Ohh pasta packet',      10,  150, true,  true, 4),
-  ('bogo',           'Buy 1 get 1 free',                             8,  100, true,  true, 5),
+  ('free_packet',    'Free Oli Ohh pasta packet',                    6, NULL, true,  true, 1),
+  ('pushups_packet', '50 push-ups = free Oli Ohh pasta packet',      8, NULL, true,  true, 2),
+  ('reel_packet',    'Reel + story = free Oli Ohh pasta packet',    10, NULL, true,  true, 3),
+  ('pic_packet',     'Post a pic = free Oli Ohh pasta packet',      10, NULL, true,  true, 4),
+  ('bogo',           'Buy 1 get 1 free',                             8, NULL, true,  true, 5),
   ('off10_online',   '10% off on oliohh.in',                        14, NULL, true,  true, 6),
   ('off10_code',     '10% off coupon code',                         14, NULL, true,  true, 7),
   ('better_luck',    'Better luck next time',                       30, NULL, false, true, 8)
@@ -71,6 +71,37 @@ UPDATE public.carnival_prizes SET active = false, updated_at = now()
  WHERE id IN ('grand_prize','voucher_500','free_ride','voucher_100','snack_combo','keychain','discount_10','mystery_gift');
 -- To top up stock later, run e.g.:
 --   UPDATE public.carnival_prizes SET remaining = remaining + 20 WHERE id = 'free_packet';
+
+-- ---------------------------------------------------------------------
+-- 1b. DAILY LIMITS per prize type (2-day event). Prizes in a group share
+--     one cap. "Day" = calendar day in India time (Asia/Kolkata). When a
+--     group hits today's cap (or its event total), its prizes drop out of
+--     the draw until the next day; "Better luck" fills the gap.
+--     Change caps any time, e.g.:
+--       UPDATE carnival_prize_groups SET daily_cap = 35, total_cap = 70 WHERE id = 'free_pasta';
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.carnival_prize_groups (
+  id          text PRIMARY KEY CHECK (id ~ '^[a-z0-9_]{2,40}$'),
+  label       text NOT NULL,
+  daily_cap   integer CHECK (daily_cap IS NULL OR daily_cap >= 0),  -- NULL = no daily limit
+  total_cap   integer CHECK (total_cap IS NULL OR total_cap >= 0),  -- NULL = no event limit
+  sort_order  integer NOT NULL DEFAULT 0
+);
+INSERT INTO public.carnival_prize_groups (id, label, daily_cap, total_cap, sort_order) VALUES
+  ('free_pasta', 'Free pasta',   30,  60, 1),
+  ('bogo',       'Buy 1 Get 1',  40,  80, 2),
+  ('off10',      '10% off',      50, 100, 3)
+ON CONFLICT (id) DO UPDATE
+  SET label = EXCLUDED.label, daily_cap = EXCLUDED.daily_cap,
+      total_cap = EXCLUDED.total_cap, sort_order = EXCLUDED.sort_order;
+
+ALTER TABLE public.carnival_prizes ADD COLUMN IF NOT EXISTS group_id text REFERENCES public.carnival_prize_groups(id);
+UPDATE public.carnival_prizes SET group_id = CASE
+         WHEN id IN ('free_packet', 'pushups_packet', 'reel_packet', 'pic_packet') THEN 'free_pasta'
+         WHEN id = 'bogo' THEN 'bogo'
+         WHEN id IN ('off10_online', 'off10_code') THEN 'off10'
+       END, updated_at = now()
+ WHERE active;
 
 -- ---------------------------------------------------------------------
 -- 2. SPINS (one row per winner; uniqueness enforces 1 spin per user
@@ -101,6 +132,7 @@ CREATE INDEX IF NOT EXISTS carnival_spins_created_at_idx ON public.carnival_spin
 -- Device marker: a random ID the browser keeps (localStorage + cookie).
 -- Used to stop a second account from spinning on the same phone.
 ALTER TABLE public.carnival_spins ADD COLUMN IF NOT EXISTS device_id text;
+CREATE INDEX IF NOT EXISTS carnival_spins_prize_time_idx ON public.carnival_spins (prize_id, created_at);
 CREATE INDEX IF NOT EXISTS carnival_spins_device_idx ON public.carnival_spins (device_id) WHERE device_id IS NOT NULL;
 
 -- ---------------------------------------------------------------------
@@ -144,6 +176,7 @@ CREATE INDEX IF NOT EXISTS carnival_staff_attempts_user_idx
 --    browser genuinely needs.
 -- ---------------------------------------------------------------------
 REVOKE ALL ON public.carnival_prizes         FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON public.carnival_prize_groups   FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_spins          FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_staff_config   FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_staff_attempts FROM PUBLIC, authenticated, anonymous;
@@ -156,6 +189,7 @@ GRANT SELECT ON public.carnival_spins TO authenticated;
 -- ---------------------------------------------------------------------
 -- 5. ROW-LEVEL SECURITY
 -- ---------------------------------------------------------------------
+ALTER TABLE public.carnival_prize_groups   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.carnival_prizes         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.carnival_spins          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.carnival_staff_config   ENABLE ROW LEVEL SECURITY;
@@ -322,6 +356,27 @@ BEGIN
 END;
 $$;
 
+-- Is this prize group still open right now? (internal; used by the draw)
+CREATE OR REPLACE FUNCTION public.carnival_group_open(p_group text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT coalesce((
+    SELECT (g.daily_cap IS NULL OR
+             (SELECT count(*) FROM carnival_spins s JOIN carnival_prizes p ON p.id = s.prize_id
+               WHERE p.group_id = g.id
+                 AND s.created_at >= ((now() AT TIME ZONE 'Asia/Kolkata')::date)::timestamp AT TIME ZONE 'Asia/Kolkata'
+                 AND s.created_at <  ((now() AT TIME ZONE 'Asia/Kolkata')::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'
+             ) < g.daily_cap)
+       AND (g.total_cap IS NULL OR
+             (SELECT count(*) FROM carnival_spins s JOIN carnival_prizes p ON p.id = s.prize_id
+               WHERE p.group_id = g.id) < g.total_cap)
+      FROM carnival_prize_groups g WHERE g.id = p_group), true);
+$$;
+
 -- ---------------------------------------------------------------------
 -- 7. PUBLIC API FUNCTIONS (called from the browser via client.rpc)
 -- ---------------------------------------------------------------------
@@ -458,6 +513,8 @@ BEGIN
 
   -- Lock in-stock prize rows so two concurrent winners can't both take
   -- the last unit of a limited prize.
+  -- Serialise draws so stock and daily caps can't be overshot.
+  PERFORM 1 FROM carnival_prize_groups ORDER BY id FOR UPDATE;
   PERFORM 1 FROM carnival_prizes
    WHERE active AND weight > 0 AND (remaining IS NULL OR remaining > 0)
    ORDER BY id
@@ -465,7 +522,8 @@ BEGIN
 
   SELECT coalesce(sum(weight), 0) INTO v_total
     FROM carnival_prizes
-   WHERE active AND weight > 0 AND (remaining IS NULL OR remaining > 0);
+   WHERE active AND weight > 0 AND (remaining IS NULL OR remaining > 0)
+     AND (group_id IS NULL OR carnival_group_open(group_id));
   IF v_total = 0 THEN
     RAISE EXCEPTION 'NO_PRIZES_LEFT' USING ERRCODE = 'P0001';
   END IF;
@@ -478,6 +536,7 @@ BEGIN
              sum(cp.weight) OVER (ORDER BY cp.sort_order, cp.id) AS cum
         FROM carnival_prizes cp
        WHERE cp.active AND cp.weight > 0 AND (cp.remaining IS NULL OR cp.remaining > 0)
+         AND (cp.group_id IS NULL OR carnival_group_open(cp.group_id))
     ) p
    WHERE p.cum > v_pick
    ORDER BY p.cum
@@ -705,9 +764,22 @@ BEGIN
         'not_spun',  (SELECT count(*) FROM carnival_players pl
                        WHERE NOT EXISTS (SELECT 1 FROM carnival_spins x WHERE x.user_id = pl.user_id)))
         FROM carnival_spins s LEFT JOIN carnival_prizes p ON p.id = s.prize_id),
+    'today', (now() AT TIME ZONE 'Asia/Kolkata')::date,
+    'groups', coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+               'id', g.id, 'label', g.label, 'daily_cap', g.daily_cap, 'total_cap', g.total_cap,
+               'today', (SELECT count(*) FROM carnival_spins s JOIN carnival_prizes p ON p.id = s.prize_id
+                          WHERE p.group_id = g.id
+                            AND s.created_at >= ((now() AT TIME ZONE 'Asia/Kolkata')::date)::timestamp AT TIME ZONE 'Asia/Kolkata'),
+               'total', (SELECT count(*) FROM carnival_spins s JOIN carnival_prizes p ON p.id = s.prize_id
+                          WHERE p.group_id = g.id),
+               'redeemed', (SELECT count(*) FROM carnival_spins s JOIN carnival_prizes p ON p.id = s.prize_id
+                          WHERE p.group_id = g.id AND s.redeemed))
+             ORDER BY g.sort_order, g.id)
+        FROM carnival_prize_groups g), '[]'::jsonb),
     'prizes', coalesce((
       SELECT jsonb_agg(jsonb_build_object(
-               'id', p.id, 'label', p.label, 'weight', p.weight, 'active', p.active,
+               'id', p.id, 'label', p.label, 'group_id', p.group_id, 'weight', p.weight, 'active', p.active,
                'is_win', p.is_win, 'remaining', p.remaining,
                'given', (SELECT count(*) FROM carnival_spins s WHERE s.prize_id = p.id),
                'redeemed', (SELECT count(*) FROM carnival_spins s WHERE s.prize_id = p.id AND s.redeemed))
@@ -895,6 +967,7 @@ REVOKE ALL ON FUNCTION public.carnival_claim_spin(text, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_register(text, text, text)   FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_dashboard(text)       FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_dashboard_data()             FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON FUNCTION public.carnival_group_open(text)              FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON FUNCTION public.carnival_set_admin_password(text, text) FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON FUNCTION public.carnival_admin_login(text, text)      FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_admin_dashboard(text)        FROM PUBLIC;

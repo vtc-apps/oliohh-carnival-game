@@ -87,3 +87,17 @@ Log in with a **username and password** (no Google sign-in or PIN). The page sho
   SELECT carnival_set_admin_password('admin', 'a-new-strong-password');
   ```
 - Existing projects can apply `migration-2026-12-08-dashboard.sql`.
+
+### Daily prize limits (2-day event)
+
+| Prize type | Per day | Event total | Wheel prizes that share the limit |
+|---|---|---|---|
+| Free pasta | 30 | 60 | free packet, push-ups, reel + story, post a pic |
+| Buy 1 Get 1 | 40 | 80 | buy 1 get 1 |
+| 10% off | 50 | 100 | 10% off online, 10% off code |
+
+A "day" is the calendar day in India time (midnight IST). Once a type hits today's limit it is skipped in the draw until midnight, and "Better luck next time" fills in. The event totals stop a third day from giving more. Change limits in the SQL Editor, for example:
+
+```sql
+UPDATE carnival_prize_groups SET daily_cap = 35, total_cap = 70 WHERE id = 'free_pasta';
+```
