@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS public.carnival_spins (
   phone        text NOT NULL CHECK (phone ~ '^[6-9][0-9]{9}$'),
   prize_id     text NOT NULL REFERENCES public.carnival_prizes (id),
   prize_label  text NOT NULL,
-  coupon_code  text NOT NULL CHECK (coupon_code ~ '^CARNIVAL-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$'),
+  coupon_code  text NOT NULL CHECK (coupon_code ~ '^(CARNIVAL|OLIOHH10)-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$'),
   redeemed     boolean NOT NULL DEFAULT false,
   redeemed_at  timestamptz,
   redeemed_by  text,
@@ -150,6 +150,26 @@ CREATE TABLE IF NOT EXISTS public.carnival_players (
 );
 CREATE INDEX IF NOT EXISTS carnival_players_phone_idx ON public.carnival_players (phone);
 
+-- Allow website discount codes (OLIOHH10-XXXXX) as well as CARNIVAL-XXXXX.
+ALTER TABLE public.carnival_spins DROP CONSTRAINT IF EXISTS carnival_spins_coupon_code_check;
+ALTER TABLE public.carnival_spins ADD CONSTRAINT carnival_spins_coupon_code_check
+  CHECK (coupon_code ~ '^(CARNIVAL|OLIOHH10)-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$');
+
+-- ---------------------------------------------------------------------
+-- 2c. 10% OFF CODE POOL: a fixed list of codes to add to the oliohh.in
+--     store as one 10% discount. A 10% off winner gets the first free
+--     code; a code is "in use" while a spin row holds it, so deleting
+--     that customer from the dashboard frees it for the next winner.
+--     If the pool runs out, 10% off prizes stop being drawn.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.carnival_coupon_pool (
+  code        text PRIMARY KEY CHECK (code ~ '^OLIOHH10-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$'),
+  group_id    text NOT NULL DEFAULT 'off10',
+  seq         integer NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS carnival_coupon_pool_seq_idx ON public.carnival_coupon_pool (group_id, seq);
+
 -- ---------------------------------------------------------------------
 -- 3. STAFF PIN + brute-force protection
 -- ---------------------------------------------------------------------
@@ -177,6 +197,7 @@ CREATE INDEX IF NOT EXISTS carnival_staff_attempts_user_idx
 -- ---------------------------------------------------------------------
 REVOKE ALL ON public.carnival_prizes         FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_prize_groups   FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON public.carnival_coupon_pool    FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_spins          FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_staff_config   FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON public.carnival_staff_attempts FROM PUBLIC, authenticated, anonymous;
@@ -190,6 +211,7 @@ GRANT SELECT ON public.carnival_spins TO authenticated;
 -- 5. ROW-LEVEL SECURITY
 -- ---------------------------------------------------------------------
 ALTER TABLE public.carnival_prize_groups   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.carnival_coupon_pool    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.carnival_prizes         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.carnival_spins          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.carnival_staff_config   ENABLE ROW LEVEL SECURITY;
@@ -285,7 +307,7 @@ IMMUTABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT CASE WHEN p_code IS NULL THEN NULL
-              ELSE 'CARNIVAL-•••' || right(p_code, 2) END;
+              ELSE split_part(p_code, '-', 1) || '-•••' || right(p_code, 2) END;
 $$;
 
 -- Verifies the staff PIN for the signed-in account, recording the
@@ -374,6 +396,9 @@ AS $$
        AND (g.total_cap IS NULL OR
              (SELECT count(*) FROM carnival_spins s JOIN carnival_prizes p ON p.id = s.prize_id
                WHERE p.group_id = g.id) < g.total_cap)
+       AND (NOT EXISTS (SELECT 1 FROM carnival_coupon_pool c WHERE c.group_id = g.id) OR
+            EXISTS (SELECT 1 FROM carnival_coupon_pool c WHERE c.group_id = g.id
+                     AND NOT EXISTS (SELECT 1 FROM carnival_spins s WHERE s.coupon_code = c.code)))
       FROM carnival_prize_groups g WHERE g.id = p_group), true);
 $$;
 
@@ -548,7 +573,18 @@ BEGIN
 
   LOOP
     v_try := v_try + 1;
-    v_coupon := carnival_random_coupon();
+    v_coupon := NULL;
+    -- Prizes whose group has a code pool (10% off) get the first free pool code.
+    IF v_prize.group_id IS NOT NULL AND EXISTS (SELECT 1 FROM carnival_coupon_pool c WHERE c.group_id = v_prize.group_id) THEN
+      SELECT c.code INTO v_coupon FROM carnival_coupon_pool c
+       WHERE c.group_id = v_prize.group_id
+         AND NOT EXISTS (SELECT 1 FROM carnival_spins s WHERE s.coupon_code = c.code)
+       ORDER BY c.seq LIMIT 1;
+      IF v_coupon IS NULL THEN
+        RAISE EXCEPTION 'NO_PRIZES_LEFT' USING ERRCODE = 'P0001';
+      END IF;
+    END IF;
+    v_coupon := coalesce(v_coupon, carnival_random_coupon());
     BEGIN
       INSERT INTO carnival_spins (user_id, email, full_name, phone, prize_id, prize_label, coupon_code, device_id)
       VALUES (v_uid, v_email, v_name, v_phone, v_prize.id, v_prize.label, v_coupon, v_device)
@@ -673,7 +709,11 @@ BEGIN
     v_q := 'CARNIVAL-' || substr(v_q, 9);
   END IF;
 
-  IF v_q ~ '^CARNIVAL-' THEN
+  IF v_q ~ '^OLIOHH10-?[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$' THEN
+    v_q := 'OLIOHH10-' || right(v_q, 5);
+  END IF;
+
+  IF v_q ~ '^(CARNIVAL|OLIOHH10)-' THEN
     SELECT * INTO r FROM carnival_spins WHERE coupon_code = v_q;
   ELSE
     v_phone := carnival_normalize_phone(v_q);
@@ -765,6 +805,11 @@ BEGIN
                        WHERE NOT EXISTS (SELECT 1 FROM carnival_spins x WHERE x.user_id = pl.user_id)))
         FROM carnival_spins s LEFT JOIN carnival_prizes p ON p.id = s.prize_id),
     'today', (now() AT TIME ZONE 'Asia/Kolkata')::date,
+    'codes', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('code', c.code, 'seq', c.seq,
+               'full_name', s.full_name, 'phone', s.phone, 'redeemed', s.redeemed, 'assigned_at', s.created_at)
+             ORDER BY c.seq)
+        FROM carnival_coupon_pool c LEFT JOIN carnival_spins s ON s.coupon_code = c.code), '[]'::jsonb),
     'groups', coalesce((
       SELECT jsonb_agg(jsonb_build_object(
                'id', g.id, 'label', g.label, 'daily_cap', g.daily_cap, 'total_cap', g.total_cap,
@@ -1019,6 +1064,37 @@ BEGIN
 END;
 $$;
 
+-- Create the 10% off code pool once (run in the SQL Editor). Adds codes
+-- until the pool has p_count codes; existing codes are kept.
+--   SELECT carnival_fill_coupon_pool('off10', 100);
+CREATE OR REPLACE FUNCTION public.carnival_fill_coupon_pool(p_group text, p_count int)
+RETURNS int
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  alphabet constant text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  v_have int;
+  v_code text;
+  b bytea;
+  i int;
+BEGIN
+  SELECT count(*) INTO v_have FROM carnival_coupon_pool WHERE group_id = p_group;
+  WHILE v_have < p_count LOOP
+    b := gen_random_bytes(5); v_code := 'OLIOHH10-';
+    FOR i IN 0..4 LOOP v_code := v_code || substr(alphabet, (get_byte(b, i) % 32) + 1, 1); END LOOP;
+    IF NOT EXISTS (SELECT 1 FROM carnival_spins WHERE coupon_code = v_code) THEN
+      INSERT INTO carnival_coupon_pool (code, group_id, seq) VALUES (v_code, p_group, v_have + 1)
+      ON CONFLICT (code) DO NOTHING;
+      IF FOUND THEN v_have := v_have + 1; END IF;
+    END IF;
+  END LOOP;
+  RETURN v_have;
+END;
+$$;
+
 -- ---------------------------------------------------------------------
 -- 8. FUNCTION PRIVILEGES
 --    Postgres grants EXECUTE on new functions to PUBLIC by default.
@@ -1043,6 +1119,7 @@ REVOKE ALL ON FUNCTION public.carnival_admin_dashboard(text)        FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_admin_logout(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_admin_delete_player(text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_device_status(text)          FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_fill_coupon_pool(text, int) FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON FUNCTION public.carnival_staff_login(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_lookup(text, text)    FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_redeem(text, text)    FROM PUBLIC;
@@ -1081,6 +1158,9 @@ SELECT public.carnival_set_staff_pin('482913');
 -- Dashboard login (dashboard.html). Set the real password in the SQL
 -- Editor; do NOT commit it to this file:
 --   SELECT public.carnival_set_admin_password('admin', '<password>');
+
+-- 10% off website codes: create 100 (matches the 2-day 10% off limit).
+SELECT public.carnival_fill_coupon_pool('off10', 100);
 
 -- ---------------------------------------------------------------------
 -- 10. Handy admin queries (run manually in the SQL Editor)

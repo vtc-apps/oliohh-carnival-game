@@ -314,7 +314,7 @@
       <!-- COUNTER -->
       <section id="screen-counter" class="hidden">
         <h2>Verify a coupon</h2>
-        <p class="lead">Enter the coupon code (e.g. CARNIVAL-7KQ2M) or the customer's 10-digit mobile number.</p>
+        <p class="lead">Enter the coupon code (e.g. CARNIVAL-7KQ2M or OLIOHH10-7KQ2M) or the customer's 10-digit mobile number.</p>
         <form id="searchForm" novalidate>
           <div class="search-row">
             <input class="input search-input" id="searchInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CARNIVAL-XXXXX or 98765 43210" />
@@ -515,6 +515,8 @@
       const s = q.toUpperCase().replace(/\s+/g, '');
       const digits = s.replace(/\D/g, '');
       if (/^(\+?91|0)?[6-9]\d{9}$/.test(s.replace(/-/g, ''))) return { kind: 'phone', value: digits.slice(-10) };
+      const w = s.match(/^OLIOHH10-?([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5})$/);
+      if (w) return { kind: 'coupon', value: 'OLIOHH10-' + w[1] };
       const m = s.match(/^(?:CARNIVAL-?)?([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5})$/);
       if (m) return { kind: 'coupon', value: 'CARNIVAL-' + m[1] };
       return null;

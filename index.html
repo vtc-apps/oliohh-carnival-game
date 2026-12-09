@@ -480,7 +480,7 @@
       document.cookie = `${LS_DEVICE}=${id}; max-age=31536000; path=/; SameSite=Lax` + (location.protocol === 'https:' ? '; Secure' : '');
       return id;
     })();
-    function maskCoupon(code) { return code ? code.replace(/^(CARNIVAL-).*(..)$/, '$1•••$2') : ''; }
+    function maskCoupon(code) { return code ? code.replace(/^([A-Z0-9]+-).*(..)$/, '$1•••$2') : ''; }
     function rememberDevicePlayed(row) {
       try { localStorage.setItem(LS_PLAYED, JSON.stringify({ prize_id: row.prize_id, prize_label: row.prize_label, coupon_code: maskCoupon(row.coupon_code) })); } catch {}
     }
@@ -816,7 +816,8 @@
       pushups_packet: 'Do your 50 push-ups at the Oli Ohh stall, then show this coupon to collect your free pasta packet.',
       reel_packet: 'Post a reel + story featuring Oli Ohh, show it at the stall with this coupon, and collect your free pasta packet.',
       pic_packet: 'Post a pic with Oli Ohh, show it at the stall with this coupon, and collect your free pasta packet.',
-      off10_online: 'Use this code at checkout on oliohh.in, or show it at the stall.',
+      off10_online: 'Enter this code at checkout on oliohh.in to get 10% off. One use per code.',
+      off10_code: 'Enter this code at checkout on oliohh.in to get 10% off. One use per code.',
     };
     function showResult(row, { fresh = false } = {}) {
       rememberDevicePlayed(row);

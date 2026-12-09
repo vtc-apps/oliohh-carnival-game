@@ -105,3 +105,9 @@ UPDATE carnival_prize_groups SET daily_cap = 35, total_cap = 70 WHERE id = 'free
 ### Deleting a customer (dashboard)
 
 Each customer on the dashboard has a **Delete** button (tap twice to confirm). It removes their details and spin, matched by mobile number, so they can sign in and play again. Any prize they won goes back into today's and the 2-day limit automatically, because limits are counted from saved spins. If their coupon was already redeemed, that record is removed too, so check before deleting. On the customer's phone the "already played" screen clears as soon as they sign in again.
+
+### 10% off website codes
+
+10% off winners get a code from a fixed list of 100 (`OLIOHH10-XXXXX`) kept in `carnival_coupon_pool`. Add all 100 to the oliohh.in Shopify store as one 10% discount so they work at checkout. A code counts as given while a spin holds it, so deleting that customer on the dashboard frees the code for the next 10% off winner. If every code is given out, the 10% off prizes stop being drawn. The dashboard lists every code with who has it and can download them as a CSV.
+
+The code list is **not** in this public repo, because anyone could use the codes. Get it from the dashboard. To add more codes: `SELECT carnival_fill_coupon_pool('off10', 150);` (then add the new ones to Shopify).

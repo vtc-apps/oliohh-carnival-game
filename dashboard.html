@@ -380,6 +380,11 @@
         <ul class="rows" id="spinList"></ul>
         <button class="mini-btn more hidden" type="button" id="moreBtn">Show more</button>
 
+        <h3>10% off website codes (<span id="codeUsed">0</span> of <span id="codeTotal">0</span> given)</h3>
+        <p class="hint" style="margin-bottom:8px">Add all of these to your oliohh.in store as one 10% discount. A deleted customer's code goes back to the list for the next winner.</p>
+        <div class="dash-bar" style="margin-bottom:8px"><span></span><div class="btns"><button class="mini-btn" type="button" id="codesCsvBtn">⬇ Codes CSV</button><button class="mini-btn" type="button" id="codesToggle">Show all</button></div></div>
+        <ul class="rows" id="codeList"></ul>
+
         <h3>Registered, yet to spin (<span id="waitCount">0</span>)</h3>
         <ul class="rows" id="waitList"></ul>
         <p class="hint" style="margin-top:14px">Updates every 30 seconds. Deleting a customer removes their details and spin, so they can sign in and play again, and any prize they won goes back into today's limit. To redeem a coupon, use the <a href="redeem.html" style="color:var(--red);font-weight:700">prize counter</a>.</p>
@@ -546,6 +551,7 @@
       }
       renderSpins();
 
+      renderCodes();
       const wl = $('waitList'); wl.textContent = '';
       const waiting = data.waiting || [];
       $('waitCount').textContent = waiting.length;
@@ -587,6 +593,38 @@
         }
       };
       return b;
+    }
+
+    let showAllCodes = false;
+    function renderCodes() {
+      const codes = data?.codes || [];
+      const used = codes.filter((c) => c.phone).length;
+      $('codeUsed').textContent = used; $('codeTotal').textContent = codes.length;
+      const list = $('codeList'); list.textContent = '';
+      if (!codes.length) { list.append(el('li', 'empty', 'No website codes set up.')); return; }
+      const rows = showAllCodes ? codes : codes.filter((c) => c.phone).concat(codes.filter((c) => !c.phone).slice(0, 3));
+      for (const c of rows) {
+        const li = el('li');
+        li.append(el('div', 'cp', c.code), el('div', 'ph', c.phone ? prettyPhone(c.phone) : ''));
+        const tm = el('div', 'tm');
+        tm.append(el('span', null, c.phone ? c.full_name : 'Free · next winner gets it'), el('span', null, c.phone ? 'Given ' + timeOnly(c.assigned_at) : '#' + c.seq));
+        li.append(tm);
+        li.querySelector('.cp').style.textAlign = 'left';
+        list.append(li);
+      }
+      $('codesToggle').textContent = showAllCodes ? 'Show less' : `Show all ${codes.length}`;
+    }
+    function downloadCodesCsv() {
+      const codes = data?.codes || [];
+      const esc = (v) => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+      const lines = [['#', 'Code', 'Status', 'Name', 'Mobile', 'Given at'].join(',')];
+      for (const c of codes) lines.push([c.seq, c.code, c.phone ? 'Given' : 'Free', c.full_name, c.phone, c.phone ? fmt(c.assigned_at) : ''].map(esc).join(','));
+      const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `oliohh-10off-codes-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     }
 
     function filteredSpins() {
@@ -718,6 +756,8 @@
       for (const x of $('filters').children) x.classList.toggle('on', x === b);
       armAutoLock(); renderSpins();
     });
+    $('codesToggle').addEventListener('click', () => { showAllCodes = !showAllCodes; armAutoLock(); renderCodes(); });
+    $('codesCsvBtn').addEventListener('click', () => { armAutoLock(); downloadCodesCsv(); });
     $('moreBtn').addEventListener('click', () => { shown += 100; renderSpins(); });
     $('signOutBtn').addEventListener('click', onSignOut);
     $('fatalRetry').addEventListener('click', () => location.reload());
