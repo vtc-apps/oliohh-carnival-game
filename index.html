@@ -940,7 +940,16 @@
       // A different account already played on this phone: say so straight away.
       // (The server enforces this too, using the device ID.)
       const played = devicePlayed();
-      if (played) return showDeviceUsed(played);
+      if (played) {
+        // Ask the server: staff may have deleted the customer who played here.
+        try {
+          const st = await rpc('carnival_device_status', { p_device_id: DEVICE_ID });
+          if (st.status === 'device_used') return showDeviceUsed(st);
+          try { localStorage.removeItem(LS_PLAYED); } catch {}
+        } catch (err) {
+          return showDeviceUsed(played);
+        }
+      }
       const draft = readDraft();
       if (draft && draft.fullName && normalizePhone(draft.phone || '')) {
         try { return await completeRegistration(draft.fullName, normalizePhone(draft.phone)); }

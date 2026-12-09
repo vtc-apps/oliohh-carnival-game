@@ -101,3 +101,7 @@ A "day" is the calendar day in India time (midnight IST). Once a type hits today
 ```sql
 UPDATE carnival_prize_groups SET daily_cap = 35, total_cap = 70 WHERE id = 'free_pasta';
 ```
+
+### Deleting a customer (dashboard)
+
+Each customer on the dashboard has a **Delete** button (tap twice to confirm). It removes their details and spin, matched by mobile number, so they can sign in and play again. Any prize they won goes back into today's and the 2-day limit automatically, because limits are counted from saved spins. If their coupon was already redeemed, that record is removed too, so check before deleting. On the customer's phone the "already played" screen clears as soon as they sign in again.

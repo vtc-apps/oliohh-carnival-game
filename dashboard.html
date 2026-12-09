@@ -281,6 +281,10 @@
     .tag.ok { color: var(--success); border-color: var(--success); background: #e3f1e7; }
     .tag.used { color: var(--cream); border-color: var(--red); background: var(--red); }
     .tag.none { color: var(--muted); border-color: var(--beige); background: var(--white); }
+    .del-btn { font-family: var(--f-btn); font-weight: 700; font-size: 12.5px; letter-spacing: .8px; text-transform: uppercase; padding: 4px 10px; min-height: 32px; border: 2px solid var(--beige); background: var(--white); color: var(--muted); cursor: pointer; }
+    .del-btn.armed { border-color: var(--red); background: var(--red); color: var(--cream); }
+    .del-btn:disabled { opacity: .5; }
+    .rows .act { grid-column: 1 / -1; display: flex; justify-content: flex-end; margin-top: 4px; }
     .empty { font-size: 13.5px; color: var(--muted); padding: 12px; text-align: center; border: 2px dashed var(--beige); }
     .more { margin-top: 8px; }
     @media (max-width: 420px) {
@@ -378,7 +382,7 @@
 
         <h3>Registered, yet to spin (<span id="waitCount">0</span>)</h3>
         <ul class="rows" id="waitList"></ul>
-        <p class="hint" style="margin-top:14px">Updates every 30 seconds. To redeem a coupon, use the <a href="redeem.html" style="color:var(--red);font-weight:700">prize counter</a>.</p>
+        <p class="hint" style="margin-top:14px">Updates every 30 seconds. Deleting a customer removes their details and spin, so they can sign in and play again, and any prize they won goes back into today's limit. To redeem a coupon, use the <a href="redeem.html" style="color:var(--red);font-weight:700">prize counter</a>.</p>
       </section>
     </div>
     <footer>Staff only · Login is checked on the server</footer>
@@ -550,9 +554,39 @@
         const li = el('li');
         const ph = el('div', 'ph'); const a = el('a', null, prettyPhone(w.phone)); a.href = 'tel:+91' + w.phone; ph.append(a);
         const tm = el('div', 'tm'); tm.append(el('span', null, w.email || ''), el('span', null, 'Registered ' + timeOnly(w.created_at)));
-        li.append(el('div', 'nm', w.full_name), ph, tm);
+        const act = el('div', 'act'); act.append(deleteButton(w.phone, w.full_name, false));
+        li.append(el('div', 'nm', w.full_name), ph, tm, act);
         wl.append(li);
       }
+    }
+
+    // Two taps: the first arms the button, the second deletes.
+    function deleteButton(phone, name, hasPrize) {
+      const b = el('button', 'del-btn', '🗑 Delete');
+      b.type = 'button';
+      let timer = 0;
+      b.onclick = async () => {
+        armAutoLock();
+        if (!b.classList.contains('armed')) {
+          b.classList.add('armed');
+          b.textContent = hasPrize ? 'Tap again: delete + free the prize' : 'Tap again to delete';
+          timer = setTimeout(() => { b.classList.remove('armed'); b.textContent = '🗑 Delete'; }, 4000);
+          return;
+        }
+        clearTimeout(timer);
+        b.disabled = true; b.textContent = 'Deleting…';
+        try {
+          const res = await rpc('carnival_admin_delete_player', { p_token: token, p_phone: phone });
+          if (res.status === 'expired') return handleStatus('expired');
+          if (res.status === 'deleted') toast(`Deleted ${name}. They can sign in and play again.`, 'success');
+          else toast('Already removed.', '');
+          await load({ quiet: true });
+        } catch (err) {
+          toast(friendly(err), 'error');
+          b.disabled = false; b.classList.remove('armed'); b.textContent = '🗑 Delete';
+        }
+      };
+      return b;
     }
 
     function filteredSpins() {
@@ -578,7 +612,8 @@
         const tm = el('div', 'tm');
         const left = el('span'); left.append(tag, ' ', 'Spun ' + timeOnly(s.created_at));
         tm.append(left, el('span', null, s.redeemed ? 'Redeemed ' + timeOnly(s.redeemed_at) + (s.redeemed_by ? ' · ' + s.redeemed_by : '') : (s.email || '')));
-        li.append(el('div', 'nm', s.full_name), ph, el('div', 'pz', s.prize_label), el('div', 'cp', s.is_win === false ? '' : s.coupon_code), tm);
+        const act = el('div', 'act'); act.append(deleteButton(s.phone, s.full_name, s.is_win !== false));
+        li.append(el('div', 'nm', s.full_name), ph, el('div', 'pz', s.prize_label), el('div', 'cp', s.is_win === false ? '' : s.coupon_code), tm, act);
         list.append(li);
       }
       $('moreBtn').classList.toggle('hidden', rows.length <= shown);
