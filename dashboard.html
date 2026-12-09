@@ -281,6 +281,7 @@
     .tag.ok { color: var(--success); border-color: var(--success); background: #e3f1e7; }
     .tag.used { color: var(--cream); border-color: var(--red); background: var(--red); }
     .tag.none { color: var(--muted); border-color: var(--beige); background: var(--white); }
+    .tag.offers { color: var(--red); border-color: var(--red); background: var(--white); }
     .del-btn { font-family: var(--f-btn); font-weight: 700; font-size: 12.5px; letter-spacing: .8px; text-transform: uppercase; padding: 4px 10px; min-height: 32px; border: 2px solid var(--beige); background: var(--white); color: var(--muted); cursor: pointer; }
     .del-btn.armed { border-color: var(--red); background: var(--red); color: var(--cream); }
     .del-btn:disabled { opacity: .5; }
@@ -351,7 +352,7 @@
           </div>
         </div>
         <div class="stats">
-          <div class="stat"><b id="stPlayers">0</b><span>Registered</span></div>
+          <div class="stat"><b id="stPlayers">0</b><span>Registered</span><span class="sub" id="stConsent" style="display:block;font-size:11px;text-transform:none;letter-spacing:0;margin-top:2px"></span></div>
           <div class="stat"><b id="stSpins">0</b><span>Spins done</span></div>
           <div class="stat"><b id="stWaiting">0</b><span>Yet to spin</span></div>
           <div class="stat"><b id="stRedeemed">0</b><span>Redeemed</span></div>
@@ -520,6 +521,7 @@
       if (!data) return;
       const t = data.totals || {};
       $('stPlayers').textContent = t.players ?? 0;
+      $('stConsent').textContent = `${t.consented ?? 0} OK for offers`;
       $('stSpins').textContent = t.spins ?? 0;
       $('stWaiting').textContent = t.not_spun ?? 0;
       $('stRedeemed').textContent = t.redeemed ?? 0;
@@ -559,7 +561,9 @@
       for (const w of waiting) {
         const li = el('li');
         const ph = el('div', 'ph'); const a = el('a', null, prettyPhone(w.phone)); a.href = 'tel:+91' + w.phone; ph.append(a);
-        const tm = el('div', 'tm'); tm.append(el('span', null, w.email || ''), el('span', null, 'Registered ' + timeOnly(w.created_at)));
+        const tm = el('div', 'tm');
+        const wl1 = el('span'); if (w.offers_ok) wl1.append(el('span', 'tag offers', 'Offers OK'), ' '); wl1.append(w.email || '');
+        tm.append(wl1, el('span', null, 'Registered ' + timeOnly(w.created_at)));
         const act = el('div', 'act'); act.append(deleteButton(w.phone, w.full_name, false));
         li.append(el('div', 'nm', w.full_name), ph, tm, act);
         wl.append(li);
@@ -648,7 +652,7 @@
         const ph = el('div', 'ph'); const a = el('a', null, prettyPhone(s.phone)); a.href = 'tel:+91' + s.phone; ph.append(a);
         const tag = s.is_win === false ? el('span', 'tag none', 'No prize') : s.redeemed ? el('span', 'tag used', 'Redeemed') : el('span', 'tag ok', 'To redeem');
         const tm = el('div', 'tm');
-        const left = el('span'); left.append(tag, ' ', 'Spun ' + timeOnly(s.created_at));
+        const left = el('span'); left.append(tag, ' '); if (s.offers_ok) left.append(el('span', 'tag offers', 'Offers OK'), ' '); left.append('Spun ' + timeOnly(s.created_at));
         tm.append(left, el('span', null, s.redeemed ? 'Redeemed ' + timeOnly(s.redeemed_at) + (s.redeemed_by ? ' · ' + s.redeemed_by : '') : (s.email || '')));
         const act = el('div', 'act'); act.append(deleteButton(s.phone, s.full_name, s.is_win !== false));
         li.append(el('div', 'nm', s.full_name), ph, el('div', 'pz', s.prize_label), el('div', 'cp', s.is_win === false ? '' : s.coupon_code), tm, act);
@@ -660,11 +664,12 @@
     function downloadCsv() {
       if (!data) return;
       const esc = (v) => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-      const lines = [['Name', 'Mobile', 'Email', 'Prize', 'Coupon', 'Status', 'Spun at', 'Redeemed at', 'Redeemed by'].join(',')];
+      const lines = [['Name', 'Mobile', 'Email', 'Offers consent', 'Consent given at', 'Prize', 'Coupon', 'Status', 'Spun at', 'Redeemed at', 'Redeemed by'].join(',')];
+      const ok = (r) => [r.offers_ok ? 'Yes' : 'No', r.offers_ok && r.consent_at ? fmt(r.consent_at) : ''];
       for (const s of data.spins || []) {
-        lines.push([s.full_name, s.phone, s.email, s.prize_label, s.is_win === false ? '' : s.coupon_code, s.is_win === false ? 'No prize' : s.redeemed ? 'Redeemed' : 'To redeem', fmt(s.created_at), s.redeemed ? fmt(s.redeemed_at) : '', s.redeemed_by || ''].map(esc).join(','));
+        lines.push([s.full_name, s.phone, s.email, ...ok(s), s.prize_label, s.is_win === false ? '' : s.coupon_code, s.is_win === false ? 'No prize' : s.redeemed ? 'Redeemed' : 'To redeem', fmt(s.created_at), s.redeemed ? fmt(s.redeemed_at) : '', s.redeemed_by || ''].map(esc).join(','));
       }
-      for (const w of data.waiting || []) lines.push([w.full_name, w.phone, w.email, '', '', 'Not spun yet', '', '', ''].map(esc).join(','));
+      for (const w of data.waiting || []) lines.push([w.full_name, w.phone, w.email, ...ok(w), '', '', 'Not spun yet', '', '', ''].map(esc).join(','));
       const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);

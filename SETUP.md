@@ -63,7 +63,7 @@ The RLS policies you asked for are in place: SELECT and INSERT require `auth.use
 
 ### Sign-up order and one spin per phone
 
-- Players enter their **name and mobile number first**, then sign in with Google or email. Right after sign-in, `carnival_register()` saves those details to the `carnival_players` table, even if the person never spins.
+- Players **sign in first** (email code or Google), then enter their **name and mobile number** (both required to unlock the spin) and can tick an optional box: "Yes, Oli Ohh can send me future coupons and offers by WhatsApp, SMS or email." `carnival_register()` saves this to `carnival_players` (`marketing_consent`, `consent_at`), even if the person never spins. The dashboard shows "Offers OK" on those people, and the CSV has "Offers consent" and "Consent given at" columns. The box starts unticked and is optional, so only send offers to people marked Yes. Existing projects: apply `migration-2026-12-09-consent.sql`.
 - Each browser gets a random **device ID** (kept in localStorage and a cookie) that is stored with every spin. If a second Google or email account signs in on the same phone, the app shows "You've already played!" and the database refuses the spin.
 - Limits: a private/incognito window or clearing the browser's data gives a new device ID, so this stops casual account-switching, not a determined person. Staff who test on their own phone will be blocked after one spin there too.
 - Existing projects can apply `migration-2026-12-08-device.sql` instead of re-running all of `schema.sql` (it leaves the staff PIN alone).
@@ -71,7 +71,7 @@ The RLS policies you asked for are in place: SELECT and INSERT require `auth.use
 To export everyone who registered:
 
 ```sql
-SELECT p.full_name, p.phone, p.email, p.created_at, s.prize_label, s.coupon_code
+SELECT p.full_name, p.phone, p.email, p.marketing_consent, p.consent_at, p.created_at, s.prize_label, s.coupon_code
   FROM carnival_players p LEFT JOIN carnival_spins s USING (user_id)
  ORDER BY p.created_at;
 ```

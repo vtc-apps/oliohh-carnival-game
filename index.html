@@ -84,6 +84,9 @@
     .phone-wrap input { flex: 1; background: none; border: 0; color: var(--ink); font-size: 16px; padding: 13px 14px 13px 4px; outline: none; letter-spacing: 1px; min-width: 0; font-family: var(--f-body); }
     .otp-input { text-align: center; font-size: 26px; letter-spacing: 10px; font-weight: 700; }
     .hint { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+    .consent { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0 4px; padding: 12px; background: var(--white, #fff); border: 2px solid var(--beige, #e6dcc0); font: inherit; font-size: 14px; line-height: 1.4; color: inherit; text-transform: none; letter-spacing: 0; font-weight: 400; cursor: pointer; }
+    .consent input { width: 20px; height: 20px; flex: 0 0 auto; margin: 1px 0 0; accent-color: var(--red); }
+    .consent small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
     .field-error { font-size: 13px; color: var(--danger); margin-top: 6px; font-weight: 600; }
 
     .btn {
@@ -260,7 +263,7 @@
       <!-- LOGIN -->
       <section id="screen-login" class="screen hidden">
         <h2>Spin &amp; win! 🎁</h2>
-        <p class="lead" id="loginLead">Sign in to get your <strong>one free spin</strong> for a chance to win free pasta and offers.</p>
+        <p class="lead" id="loginLead">Step 1 of 2: sign in with your email to get your <strong>one free spin</strong> for a chance to win free pasta and offers.</p>
         <div class="alert info hidden" id="loginWho"></div>
 
         <button class="btn google" type="button" id="googleBtn">
@@ -293,7 +296,7 @@
       <!-- REGISTER -->
       <section id="screen-register" class="screen hidden">
         <h2 id="registerTitle">Spin &amp; win! 🎁</h2>
-        <p class="lead" id="registerLead">Step 1 of 2: tell us who you are. Next you'll sign in to unlock your <strong>one free spin</strong>.</p>
+        <p class="lead" id="registerLead">Step 2 of 2: enter your name and mobile number to unlock your <strong>one free spin</strong>.</p>
         <form id="registerForm" novalidate>
           <label for="nameInput">Full name</label>
           <input class="input" id="nameInput" type="text" autocomplete="name" maxlength="80" placeholder="e.g. Priya Sharma" required />
@@ -307,7 +310,12 @@
           <div class="hint">One spin per person and per mobile number.</div>
           <div class="field-error" id="phoneError"></div>
 
-          <button class="btn" type="submit" id="registerBtn">Next: sign in →</button>
+          <label class="consent" for="consentInput">
+            <input type="checkbox" id="consentInput" />
+            <span>Yes, Oli Ohh can send me future coupons and offers by WhatsApp, SMS or email.<small>Optional. You can still spin without ticking this.</small></span>
+          </label>
+
+          <button class="btn" type="submit" id="registerBtn">Unlock my spin 🔓</button>
         </form>
       </section>
 
@@ -918,11 +926,9 @@
       const nameGuess = draft.fullName || (user.name && !user.name.includes('@') ? user.name : '');
       $('nameInput').value = nameGuess || '';
       $('phoneInput').value = draft.phone || '';
-      $('registerTitle').textContent = signedIn ? 'Almost there!' : 'Spin & win! 🎁';
-      $('registerLead').innerHTML = signedIn
-        ? 'Confirm your name and mobile number to unlock your <strong>one free spin</strong>.'
-        : 'Step 1 of 2: tell us who you are. Next you\'ll sign in to unlock your <strong>one free spin</strong>.';
-      $('registerBtn').textContent = signedIn ? 'Unlock my spin 🔓' : 'Next: sign in →';
+      if (!signedIn) return showLogin();
+      $('consentInput').checked = !!draft.consent;
+      $('registerTitle').textContent = 'Almost there!';
       fieldError('nameError'); fieldError('phoneError');
       show('register');
     }
@@ -951,21 +957,16 @@
           return showDeviceUsed(played);
         }
       }
-      const draft = readDraft();
-      if (draft && draft.fullName && normalizePhone(draft.phone || '')) {
-        try { return await completeRegistration(draft.fullName, normalizePhone(draft.phone)); }
-        catch (err) { toast(friendlyError(err), 'error'); }
-      }
       showRegister();
     }
 
     // Saves name + mobile to the database for the signed-in account and opens
     // the wheel, unless this account, this phone or this number already spun.
-    async function completeRegistration(fullName, phone) {
+    async function completeRegistration(fullName, phone, consent) {
       setLoading('Saving your details…');
       let res;
       try {
-        res = await rpc('carnival_register', { p_full_name: fullName, p_phone: phone, p_device_id: DEVICE_ID });
+        res = await rpc('carnival_register', { p_full_name: fullName, p_phone: phone, p_device_id: DEVICE_ID, p_marketing_consent: !!consent });
       } catch (err) {
         showRegister();
         throw err;
@@ -974,7 +975,7 @@
       if (res.status === 'device_used') return showDeviceUsed(res);
       if (res.status === 'phone_taken') return showPhoneTaken(res);
       registration = { fullName, phone };
-      try { localStorage.setItem(LS_DRAFT, JSON.stringify(registration)); } catch {}
+      try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, phone, consent: !!consent })); } catch {}
       $('spinName').textContent = fullName.split(' ')[0];
       $('spinError').classList.add('hidden');
       $('spinBtn').disabled = false;
@@ -995,12 +996,13 @@
       if (!phone) { fieldError('phoneError', 'Enter a valid 10-digit mobile number (starts with 6, 7, 8 or 9).'); ok = false; }
       if (!ok) return;
 
-      try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, phone })); } catch {}
+      const consent = $('consentInput').checked;
+      try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, phone, consent })); } catch {}
       if (!currentUser) return showLogin();
 
       setBusy(btn, true, 'Saving…');
       try {
-        await completeRegistration(fullName, phone);
+        await completeRegistration(fullName, phone, consent);
       } catch (err) {
         const msg = friendlyError(err);
         if (msg.toLowerCase().includes('mobile')) fieldError('phoneError', msg); else toast(msg, 'error');
@@ -1151,21 +1153,7 @@
       $('otpDivider').classList.toggle('hidden', !(ENABLE_GOOGLE_LOGIN && ENABLE_EMAIL_OTP_LOGIN));
       $('emailForm').classList.toggle('hidden', !ENABLE_EMAIL_OTP_LOGIN);
       $('otpForm').classList.add('hidden');
-      const draft = readDraft();
-      const who = $('loginWho');
-      who.textContent = '';
-      if (draft && draft.fullName) {
-        const txt = document.createElement('span');
-        const b = document.createElement('strong'); b.textContent = draft.fullName;
-        txt.append('Playing as ', b, document.createElement('br'), prettyPhone(draft.phone));
-        who.append(txt);
-        const edit = document.createElement('button');
-        edit.type = 'button'; edit.className = 'link-btn'; edit.textContent = 'Edit';
-        edit.onclick = () => showRegister();
-        who.append(edit);
-        $('loginLead').innerHTML = 'Step 2 of 2: sign in to save your details and unlock your <strong>one free spin</strong>.';
-      }
-      who.classList.toggle('hidden', !(draft && draft.fullName));
+      $('loginWho').classList.add('hidden');
       show('login');
     }
 
@@ -1208,7 +1196,7 @@
       }
       const played = devicePlayed();
       if (played) return showDeviceUsed(played);
-      showRegister();
+      showLogin();
     }
 
     // ---------------------------------------------------------------- wire up

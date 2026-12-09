@@ -145,9 +145,13 @@ CREATE TABLE IF NOT EXISTS public.carnival_players (
   full_name   text NOT NULL CHECK (char_length(full_name) BETWEEN 2 AND 80),
   phone       text NOT NULL CHECK (phone ~ '^[6-9][0-9]{9}$'),
   device_id   text,
+  marketing_consent boolean NOT NULL DEFAULT false,  -- ticked "send me future coupons and offers"
+  consent_at  timestamptz,                           -- when it was ticked (NULL if not)
   created_at  timestamptz NOT NULL DEFAULT now(),
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE public.carnival_players ADD COLUMN IF NOT EXISTS marketing_consent boolean NOT NULL DEFAULT false;
+ALTER TABLE public.carnival_players ADD COLUMN IF NOT EXISTS consent_at timestamptz;
 CREATE INDEX IF NOT EXISTS carnival_players_phone_idx ON public.carnival_players (phone);
 
 -- Allow website discount codes (OLIOHH10-XXXXX) as well as CARNIVAL-XXXXX.
@@ -607,7 +611,11 @@ $$;
 --     wheel unlocks) and tell the app whether this person may spin.
 --     Returns {status}: 'ok' | 'already_spun' (+row) | 'phone_taken' |
 --     'device_used' (masked info).
-CREATE OR REPLACE FUNCTION public.carnival_register(p_full_name text, p_phone text, p_device_id text DEFAULT NULL)
+--     p_marketing_consent: the optional "send me future coupons and
+--     offers" tick (NULL = leave as it was).
+DROP FUNCTION IF EXISTS public.carnival_register(text, text, text);
+CREATE OR REPLACE FUNCTION public.carnival_register(p_full_name text, p_phone text, p_device_id text DEFAULT NULL,
+                                                   p_marketing_consent boolean DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -638,12 +646,17 @@ BEGIN
     v_email := NULL;
   END;
 
-  INSERT INTO carnival_players (user_id, email, full_name, phone, device_id)
-  VALUES (v_uid, v_email, v_name, v_phone, v_device)
+  INSERT INTO carnival_players (user_id, email, full_name, phone, device_id, marketing_consent, consent_at)
+  VALUES (v_uid, v_email, v_name, v_phone, v_device, coalesce(p_marketing_consent, false),
+          CASE WHEN p_marketing_consent THEN now() END)
   ON CONFLICT (user_id) DO UPDATE
     SET full_name = EXCLUDED.full_name, phone = EXCLUDED.phone,
         email = coalesce(EXCLUDED.email, carnival_players.email),
         device_id = coalesce(EXCLUDED.device_id, carnival_players.device_id),
+        marketing_consent = coalesce(p_marketing_consent, carnival_players.marketing_consent),
+        consent_at = CASE WHEN p_marketing_consent IS NULL THEN carnival_players.consent_at
+                          WHEN p_marketing_consent THEN coalesce(carnival_players.consent_at, now())
+                          ELSE NULL END,
         updated_at = now();
 
   SELECT * INTO r FROM carnival_spins WHERE user_id = v_uid;
@@ -801,6 +814,7 @@ BEGIN
         'spins',     count(*),
         'winners',   count(*) FILTER (WHERE coalesce(p.is_win, true)),
         'redeemed',  count(*) FILTER (WHERE s.redeemed),
+        'consented', (SELECT count(*) FROM carnival_players WHERE marketing_consent),
         'not_spun',  (SELECT count(*) FROM carnival_players pl
                        WHERE NOT EXISTS (SELECT 1 FROM carnival_spins x WHERE x.user_id = pl.user_id)))
         FROM carnival_spins s LEFT JOIN carnival_prizes p ON p.id = s.prize_id),
@@ -836,13 +850,16 @@ BEGIN
                'full_name', s.full_name, 'phone', s.phone, 'email', s.email,
                'prize_id', s.prize_id, 'prize_label', s.prize_label, 'coupon_code', s.coupon_code,
                'is_win', coalesce(p.is_win, true), 'redeemed', s.redeemed,
-               'redeemed_at', s.redeemed_at, 'redeemed_by', s.redeemed_by, 'created_at', s.created_at)
+               'redeemed_at', s.redeemed_at, 'redeemed_by', s.redeemed_by, 'created_at', s.created_at,
+               'offers_ok', coalesce(pl.marketing_consent, false), 'consent_at', pl.consent_at)
              ORDER BY s.created_at DESC)
         FROM (SELECT * FROM carnival_spins ORDER BY created_at DESC LIMIT 5000) s
-        LEFT JOIN carnival_prizes p ON p.id = s.prize_id), '[]'::jsonb),
+        LEFT JOIN carnival_prizes p ON p.id = s.prize_id
+        LEFT JOIN carnival_players pl ON pl.user_id = s.user_id), '[]'::jsonb),
     'waiting', coalesce((
       SELECT jsonb_agg(jsonb_build_object('full_name', pl.full_name, 'phone', pl.phone,
-                                          'email', pl.email, 'created_at', pl.created_at)
+                                          'email', pl.email, 'created_at', pl.created_at,
+                                          'offers_ok', pl.marketing_consent, 'consent_at', pl.consent_at)
              ORDER BY pl.created_at DESC)
         FROM (SELECT * FROM carnival_players pl0
                WHERE NOT EXISTS (SELECT 1 FROM carnival_spins x WHERE x.user_id = pl0.user_id)
@@ -1109,7 +1126,7 @@ REVOKE ALL ON FUNCTION public.carnival_check_staff_pin(text)       FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_set_staff_pin(text)         FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_check_phone(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_claim_spin(text, text, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.carnival_register(text, text, text)   FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_register(text, text, text, boolean) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_dashboard(text)       FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_dashboard_data()             FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON FUNCTION public.carnival_group_open(text)              FROM PUBLIC, authenticated, anonymous;
@@ -1134,7 +1151,7 @@ REVOKE ALL ON FUNCTION public.carnival_set_staff_pin(text)    FROM authenticated
 
 GRANT EXECUTE ON FUNCTION public.carnival_check_phone(text)        TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_claim_spin(text, text, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.carnival_register(text, text, text)   TO authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_register(text, text, text, boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_dashboard(text)       TO authenticated;
 -- The admin dashboard login works without a Google/email sign-in, so the
 -- anonymous role may call these three (they check the password/token).
