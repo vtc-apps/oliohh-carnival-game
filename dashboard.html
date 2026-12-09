@@ -577,12 +577,13 @@
         const wl1 = el('span'); if (w.offers_ok) wl1.append(el('span', 'tag offers', 'Offers OK'), ' '); wl1.append(w.email || '');
         tm.append(wl1, el('span', null, 'Registered ' + timeOnly(w.created_at)));
         const act = el('div', 'act'); act.append(deleteButton(w.phone, w.full_name, false));
-        li.append(el('div', 'nm', w.full_name), ph, tm, act);
+        li.append(el('div', 'nm', w.full_name + (w.gender ? ' · ' + GENDER[w.gender] : '')), ph, tm, act);
         wl.append(li);
       }
     }
 
     // Two taps: the first arms the button, the second deletes.
+    const GENDER = { male: 'Male', female: 'Female', other: 'Not said' };
     function deleteButton(phone, name, hasPrize) {
       const b = el('button', 'del-btn', '🗑 Delete');
       b.type = 'button';
@@ -667,7 +668,7 @@
         const left = el('span'); left.append(tag, ' '); if (s.offers_ok) left.append(el('span', 'tag offers', 'Offers OK'), ' '); left.append('Spun ' + timeOnly(s.created_at));
         tm.append(left, el('span', null, s.redeemed ? 'Redeemed ' + timeOnly(s.redeemed_at) + (s.redeemed_by ? ' · ' + s.redeemed_by : '') : (s.email || '')));
         const act = el('div', 'act'); act.append(deleteButton(s.phone, s.full_name, s.is_win !== false));
-        li.append(el('div', 'nm', s.full_name), ph, el('div', 'pz', s.prize_label), el('div', 'cp', s.is_win === false ? '' : s.coupon_code), tm, act);
+        li.append(el('div', 'nm', s.full_name + (s.gender ? ' · ' + GENDER[s.gender] : '')), ph, el('div', 'pz', s.prize_label), el('div', 'cp', s.is_win === false ? '' : s.coupon_code), tm, act);
         list.append(li);
       }
       $('moreBtn').classList.toggle('hidden', rows.length <= shown);
@@ -676,12 +677,12 @@
     function downloadCsv() {
       if (!data) return;
       const esc = (v) => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-      const lines = [['Name', 'Mobile', 'Email', 'Offers consent', 'Consent given at', 'Prize', 'Coupon', 'Status', 'Spun at', 'Redeemed at', 'Redeemed by'].join(',')];
+      const lines = [['Name', 'Gender', 'Mobile', 'Email', 'Offers consent', 'Consent given at', 'Prize', 'Coupon', 'Status', 'Spun at', 'Redeemed at', 'Redeemed by'].join(',')];
       const ok = (r) => [r.offers_ok ? 'Yes' : 'No', r.offers_ok && r.consent_at ? fmt(r.consent_at) : ''];
       for (const s of data.spins || []) {
-        lines.push([s.full_name, s.phone, s.email, ...ok(s), s.prize_label, s.is_win === false ? '' : s.coupon_code, s.is_win === false ? 'No prize' : s.redeemed ? 'Redeemed' : 'To redeem', fmt(s.created_at), s.redeemed ? fmt(s.redeemed_at) : '', s.redeemed_by || ''].map(esc).join(','));
+        lines.push([s.full_name, GENDER[s.gender] || '', s.phone, s.email, ...ok(s), s.prize_label, s.is_win === false ? '' : s.coupon_code, s.is_win === false ? 'No prize' : s.redeemed ? 'Redeemed' : 'To redeem', fmt(s.created_at), s.redeemed ? fmt(s.redeemed_at) : '', s.redeemed_by || ''].map(esc).join(','));
       }
-      for (const w of data.waiting || []) lines.push([w.full_name, w.phone, w.email, ...ok(w), '', '', 'Not spun yet', '', '', ''].map(esc).join(','));
+      for (const w of data.waiting || []) lines.push([w.full_name, GENDER[w.gender] || '', w.phone, w.email, ...ok(w), '', '', 'Not spun yet', '', '', ''].map(esc).join(','));
       const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);

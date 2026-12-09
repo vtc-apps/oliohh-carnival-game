@@ -162,12 +162,14 @@ CREATE TABLE IF NOT EXISTS public.carnival_players (
   phone       text NOT NULL CHECK (phone ~ '^[6-9][0-9]{9}$'),
   device_id   text,
   marketing_consent boolean NOT NULL DEFAULT false,  -- ticked "send me future coupons and offers"
+  gender      text CHECK (gender IN ('male', 'female', 'other')),
   consent_at  timestamptz,                           -- when it was ticked (NULL if not)
   created_at  timestamptz NOT NULL DEFAULT now(),
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE public.carnival_players ADD COLUMN IF NOT EXISTS marketing_consent boolean NOT NULL DEFAULT false;
 ALTER TABLE public.carnival_players ADD COLUMN IF NOT EXISTS consent_at timestamptz;
+ALTER TABLE public.carnival_players ADD COLUMN IF NOT EXISTS gender text CHECK (gender IN ('male', 'female', 'other'));
 CREATE INDEX IF NOT EXISTS carnival_players_phone_idx ON public.carnival_players (phone);
 
 -- Allow website discount codes (OLIOHH10-XXXXX) as well as CARNIVAL-XXXXX.
@@ -400,6 +402,34 @@ BEGIN
 END;
 $$;
 
+-- Wheel weight of a prize for a player (internal; used by the draw).
+-- Challenges depend on gender: male players get the push-up challenge
+-- (with the weight of all three challenges), female / other players get
+-- the reel or pic challenge (push-up weight shared between them).
+-- Unknown gender: normal weights.
+CREATE OR REPLACE FUNCTION public.carnival_prize_weight(p_prize_id text, p_gender text)
+RETURNS int
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT CASE
+    WHEN p.group_id IS DISTINCT FROM 'challenge' OR p_gender IS NULL THEN p.weight
+    WHEN p_gender = 'male' THEN
+      CASE WHEN p.id = 'pushups_packet'
+           THEN (SELECT coalesce(sum(x.weight), 0) FROM carnival_prizes x WHERE x.group_id = 'challenge' AND x.active)::int
+           ELSE 0 END
+    ELSE
+      CASE WHEN p.id = 'pushups_packet' THEN 0
+           ELSE p.weight + coalesce((SELECT x.weight FROM carnival_prizes x WHERE x.id = 'pushups_packet' AND x.active), 0)
+                         / greatest(1, (SELECT count(*) FROM carnival_prizes x
+                                         WHERE x.group_id = 'challenge' AND x.active AND x.id <> 'pushups_packet'))::int
+           END
+  END
+  FROM carnival_prizes p WHERE p.id = p_prize_id;
+$$;
+
 -- Is this prize group still open right now? (internal; used by the draw)
 -- Closed when today's limit, the event limit or the code pool is used
 -- up, or when the group is ahead of schedule for the time of day (see
@@ -519,6 +549,8 @@ DECLARE
   v_total   bigint;
   v_pick    double precision;
   v_prize   carnival_prizes%ROWTYPE;
+  v_gender  text;
+  v_pick_id text;
   v_coupon  text;
   v_try     int := 0;
   r         carnival_spins%ROWTYPE;
@@ -589,7 +621,9 @@ BEGIN
    ORDER BY id
    FOR UPDATE;
 
-  SELECT coalesce(sum(weight), 0) INTO v_total
+  SELECT gender INTO v_gender FROM carnival_players WHERE user_id = v_uid;
+
+  SELECT coalesce(sum(carnival_prize_weight(id, v_gender)), 0) INTO v_total
     FROM carnival_prizes
    WHERE active AND weight > 0 AND (remaining IS NULL OR remaining > 0)
      AND (group_id IS NULL OR carnival_group_open(group_id));
@@ -599,10 +633,10 @@ BEGIN
 
   v_pick := carnival_secure_random() * v_total;
 
-  SELECT p.* INTO v_prize
+  SELECT p.id INTO v_pick_id
     FROM (
-      SELECT cp.*,
-             sum(cp.weight) OVER (ORDER BY cp.sort_order, cp.id) AS cum
+      SELECT cp.id,
+             sum(carnival_prize_weight(cp.id, v_gender)) OVER (ORDER BY cp.sort_order, cp.id) AS cum
         FROM carnival_prizes cp
        WHERE cp.active AND cp.weight > 0 AND (cp.remaining IS NULL OR cp.remaining > 0)
          AND (cp.group_id IS NULL OR carnival_group_open(cp.group_id))
@@ -610,6 +644,7 @@ BEGIN
    WHERE p.cum > v_pick
    ORDER BY p.cum
    LIMIT 1;
+  SELECT * INTO v_prize FROM carnival_prizes WHERE id = v_pick_id;
 
   UPDATE carnival_prizes
      SET remaining = remaining - 1, updated_at = now()
@@ -654,8 +689,10 @@ $$;
 --     p_marketing_consent: the optional "send me future coupons and
 --     offers" tick (NULL = leave as it was).
 DROP FUNCTION IF EXISTS public.carnival_register(text, text, text);
+DROP FUNCTION IF EXISTS public.carnival_register(text, text, text, boolean);
 CREATE OR REPLACE FUNCTION public.carnival_register(p_full_name text, p_phone text, p_device_id text DEFAULT NULL,
-                                                   p_marketing_consent boolean DEFAULT NULL)
+                                                   p_marketing_consent boolean DEFAULT NULL,
+                                                   p_gender text DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -668,6 +705,7 @@ DECLARE
   v_phone  text := carnival_normalize_phone(p_phone);
   v_device text := CASE WHEN p_device_id ~ '^[0-9a-f-]{36}$' THEN p_device_id END;
   v_email  text;
+  v_gender text := CASE WHEN lower(p_gender) IN ('male', 'female', 'other') THEN lower(p_gender) END;
   r        carnival_spins%ROWTYPE;
 BEGIN
   IF v_uid IS NULL THEN
@@ -686,14 +724,15 @@ BEGIN
     v_email := NULL;
   END;
 
-  INSERT INTO carnival_players (user_id, email, full_name, phone, device_id, marketing_consent, consent_at)
+  INSERT INTO carnival_players (user_id, email, full_name, phone, device_id, marketing_consent, consent_at, gender)
   VALUES (v_uid, v_email, v_name, v_phone, v_device, coalesce(p_marketing_consent, false),
-          CASE WHEN p_marketing_consent THEN now() END)
+          CASE WHEN p_marketing_consent THEN now() END, v_gender)
   ON CONFLICT (user_id) DO UPDATE
     SET full_name = EXCLUDED.full_name, phone = EXCLUDED.phone,
         email = coalesce(EXCLUDED.email, carnival_players.email),
         device_id = coalesce(EXCLUDED.device_id, carnival_players.device_id),
         marketing_consent = coalesce(p_marketing_consent, carnival_players.marketing_consent),
+        gender = coalesce(v_gender, carnival_players.gender),
         consent_at = CASE WHEN p_marketing_consent IS NULL THEN carnival_players.consent_at
                           WHEN p_marketing_consent THEN coalesce(carnival_players.consent_at, now())
                           ELSE NULL END,
@@ -892,7 +931,7 @@ BEGIN
                'prize_id', s.prize_id, 'prize_label', s.prize_label, 'coupon_code', s.coupon_code,
                'is_win', coalesce(p.is_win, true), 'redeemed', s.redeemed,
                'redeemed_at', s.redeemed_at, 'redeemed_by', s.redeemed_by, 'created_at', s.created_at,
-               'offers_ok', coalesce(pl.marketing_consent, false), 'consent_at', pl.consent_at)
+               'offers_ok', coalesce(pl.marketing_consent, false), 'consent_at', pl.consent_at, 'gender', pl.gender)
              ORDER BY s.created_at DESC)
         FROM (SELECT * FROM carnival_spins ORDER BY created_at DESC LIMIT 5000) s
         LEFT JOIN carnival_prizes p ON p.id = s.prize_id
@@ -900,7 +939,8 @@ BEGIN
     'waiting', coalesce((
       SELECT jsonb_agg(jsonb_build_object('full_name', pl.full_name, 'phone', pl.phone,
                                           'email', pl.email, 'created_at', pl.created_at,
-                                          'offers_ok', pl.marketing_consent, 'consent_at', pl.consent_at)
+                                          'offers_ok', pl.marketing_consent, 'consent_at', pl.consent_at,
+                                          'gender', pl.gender)
              ORDER BY pl.created_at DESC)
         FROM (SELECT * FROM carnival_players pl0
                WHERE NOT EXISTS (SELECT 1 FROM carnival_spins x WHERE x.user_id = pl0.user_id)
@@ -1209,10 +1249,11 @@ REVOKE ALL ON FUNCTION public.carnival_check_staff_pin(text)       FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_set_staff_pin(text)         FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_check_phone(text)           FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_claim_spin(text, text, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.carnival_register(text, text, text, boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carnival_register(text, text, text, boolean, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_staff_dashboard(text)       FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_dashboard_data()             FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON FUNCTION public.carnival_group_open(text)              FROM PUBLIC, authenticated, anonymous;
+REVOKE ALL ON FUNCTION public.carnival_prize_weight(text, text)      FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON FUNCTION public.carnival_set_admin_password(text, text) FROM PUBLIC, authenticated, anonymous;
 REVOKE ALL ON FUNCTION public.carnival_admin_login(text, text)      FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.carnival_admin_dashboard(text)        FROM PUBLIC;
@@ -1235,7 +1276,7 @@ REVOKE ALL ON FUNCTION public.carnival_set_staff_pin(text)    FROM authenticated
 
 GRANT EXECUTE ON FUNCTION public.carnival_check_phone(text)        TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_claim_spin(text, text, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.carnival_register(text, text, text, boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.carnival_register(text, text, text, boolean, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.carnival_staff_dashboard(text)       TO authenticated;
 -- The admin dashboard login works without a Google/email sign-in, so the
 -- anonymous role may call these three (they check the password/token).

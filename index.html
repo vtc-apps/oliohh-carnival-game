@@ -84,6 +84,11 @@
     .phone-wrap input { flex: 1; background: none; border: 0; color: var(--ink); font-size: 16px; padding: 13px 14px 13px 4px; outline: none; letter-spacing: 1px; min-width: 0; font-family: var(--f-body); }
     .otp-input { text-align: center; font-size: 26px; letter-spacing: 10px; font-weight: 700; }
     .hint { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+    .gender-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .gender-opts label { margin: 0; display: flex; align-items: center; justify-content: center; text-align: center; min-height: 48px; padding: 6px; border: 2px solid var(--beige); background: var(--white, #fff); color: var(--red); cursor: pointer; font-size: 14px; letter-spacing: .8px; line-height: 1.15; }
+    .gender-opts input { position: absolute; opacity: 0; pointer-events: none; }
+    .gender-opts label:has(input:checked) { background: var(--red); border-color: var(--red); color: var(--cream); }
+    .gender-opts label:has(input:focus-visible) { outline: 3px solid var(--red); outline-offset: 2px; }
     .consent { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0 4px; padding: 12px; background: var(--white, #fff); border: 2px solid var(--beige, #e6dcc0); font: inherit; font-size: 14px; line-height: 1.4; color: inherit; text-transform: none; letter-spacing: 0; font-weight: 400; cursor: pointer; }
     .consent input { width: 20px; height: 20px; flex: 0 0 auto; margin: 1px 0 0; accent-color: var(--red); }
     .consent small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
@@ -296,7 +301,7 @@
       <!-- REGISTER -->
       <section id="screen-register" class="screen hidden">
         <h2 id="registerTitle">Spin &amp; win! 🎁</h2>
-        <p class="lead" id="registerLead">Step 2 of 2: enter your name and mobile number to unlock your <strong>one free spin</strong>.</p>
+        <p class="lead" id="registerLead">Step 2 of 2: enter your details to unlock your <strong>one free spin</strong>.</p>
         <form id="registerForm" novalidate>
           <label for="nameInput">Full name</label>
           <input class="input" id="nameInput" type="text" autocomplete="name" maxlength="80" placeholder="e.g. Priya Sharma" required />
@@ -309,6 +314,14 @@
           </div>
           <div class="hint">One spin per person and per mobile number.</div>
           <div class="field-error" id="phoneError"></div>
+
+          <label id="genderLabel">Gender</label>
+          <div class="gender-opts" role="radiogroup" aria-labelledby="genderLabel">
+            <label><input type="radio" name="gender" value="male" />Male</label>
+            <label><input type="radio" name="gender" value="female" />Female</label>
+            <label><input type="radio" name="gender" value="other" />Prefer not to say</label>
+          </div>
+          <div class="field-error" id="genderError"></div>
 
           <label class="consent" for="consentInput">
             <input type="checkbox" id="consentInput" />
@@ -928,6 +941,8 @@
       $('phoneInput').value = draft.phone || '';
       if (!signedIn) return showLogin();
       $('consentInput').checked = !!draft.consent;
+      for (const r of document.querySelectorAll('input[name="gender"]')) r.checked = r.value === draft.gender;
+      fieldError('genderError');
       $('registerTitle').textContent = 'Almost there!';
       fieldError('nameError'); fieldError('phoneError');
       show('register');
@@ -962,11 +977,11 @@
 
     // Saves name + mobile to the database for the signed-in account and opens
     // the wheel, unless this account, this phone or this number already spun.
-    async function completeRegistration(fullName, phone, consent) {
+    async function completeRegistration(fullName, phone, consent, gender) {
       setLoading('Saving your details…');
       let res;
       try {
-        res = await rpc('carnival_register', { p_full_name: fullName, p_phone: phone, p_device_id: DEVICE_ID, p_marketing_consent: !!consent });
+        res = await rpc('carnival_register', { p_full_name: fullName, p_phone: phone, p_device_id: DEVICE_ID, p_marketing_consent: !!consent, p_gender: gender });
       } catch (err) {
         showRegister();
         throw err;
@@ -975,7 +990,7 @@
       if (res.status === 'device_used') return showDeviceUsed(res);
       if (res.status === 'phone_taken') return showPhoneTaken(res);
       registration = { fullName, phone };
-      try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, phone, consent: !!consent })); } catch {}
+      try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, phone, consent: !!consent, gender })); } catch {}
       $('spinName').textContent = fullName.split(' ')[0];
       $('spinError').classList.add('hidden');
       $('spinBtn').disabled = false;
@@ -994,15 +1009,18 @@
       let ok = true;
       if (fullName.length < 2 || fullName.length > 80 || !/[\p{L}]/u.test(fullName)) { fieldError('nameError', 'Please enter your full name.'); ok = false; }
       if (!phone) { fieldError('phoneError', 'Enter a valid 10-digit mobile number (starts with 6, 7, 8 or 9).'); ok = false; }
+      const gender = document.querySelector('input[name="gender"]:checked')?.value || '';
+      fieldError('genderError');
+      if (!gender) { fieldError('genderError', 'Please choose an option.'); ok = false; }
       if (!ok) return;
 
       const consent = $('consentInput').checked;
-      try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, phone, consent })); } catch {}
+      try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, phone, consent, gender })); } catch {}
       if (!currentUser) return showLogin();
 
       setBusy(btn, true, 'Saving…');
       try {
-        await completeRegistration(fullName, phone, consent);
+        await completeRegistration(fullName, phone, consent, gender);
       } catch (err) {
         const msg = friendlyError(err);
         if (msg.toLowerCase().includes('mobile')) fieldError('phoneError', msg); else toast(msg, 'error');
@@ -1210,6 +1228,9 @@
     $('changeEmailBtn').addEventListener('click', () => { $('otpForm').classList.add('hidden'); $('emailForm').classList.remove('hidden'); $('emailInput').focus(); });
     $('googleBtn').addEventListener('click', onGoogle);
     $('registerForm').addEventListener('submit', onRegister);
+    $('registerForm').addEventListener('change', (e) => { if (e.target.name === 'gender') fieldError('genderError'); });
+    $('nameInput').addEventListener('input', () => fieldError('nameError'));
+    $('phoneInput').addEventListener('input', () => fieldError('phoneError'));
     $('phoneInput').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/[^\d+\s-]/g, ''); });
     $('spinBtn').addEventListener('click', onSpin);
     $('signOutBtn').addEventListener('click', onSignOut);

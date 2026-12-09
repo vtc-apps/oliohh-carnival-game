@@ -125,3 +125,9 @@ The code list is **not** in this public repo, because anyone could use the codes
 - The button only works before `carnival_settings.event_start` (19 Dec, India date) and disappears from that day, so it can't be used by mistake during the event.
 - The 10% off codes on oliohh.in only work from 19 to 26 Dec, so test codes can't be used on the website early.
 - Existing projects: apply `migration-2026-12-09-test-reset.sql`.
+
+### Gender and challenges (Dec 9)
+
+- The details screen asks for gender (Male / Female / Prefer not to say, required). Saved in `carnival_players.gender`, shown on the dashboard and in the CSV.
+- Challenge prizes depend on it (`carnival_prize_weight`): **male** players can get the **push-up** challenge; **female** and "prefer not to say" players get the **reel or pic** post challenge instead. Overall odds stay the same, and all challenges share the 60-a-day limit.
+- Existing projects: apply `migration-2026-12-09-gender.sql`.
