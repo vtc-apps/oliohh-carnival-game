@@ -1030,8 +1030,8 @@
       pushups_packet: 'Do your 50 push-ups at the Oli Ohh stall, then show this coupon to collect your free pasta packet.',
       reel_packet: 'Post a reel + story featuring Oli Ohh, show it at the stall with this coupon, and collect your free pasta packet.',
       pic_packet: 'Post a pic with Oli Ohh, show it at the stall with this coupon, and collect your free pasta packet.',
-      off10_online: 'Use this code at checkout on oliohh.in from 19 to 26 Dec for 10% off. One use per code.',
-      off10_code: 'Use this code at checkout on oliohh.in from 19 to 26 Dec for 10% off. One use per code.',
+      off10_online: 'Redeem it within one week on oliohh.in (19–26 Dec): enter this code at checkout for 10% off. One use per code.',
+      off10_code: 'Redeem it within one week on oliohh.in (19–26 Dec): enter this code at checkout for 10% off. One use per code.',
     };
     function showResult(row, { fresh = false } = {}) {
       rememberDevicePlayed(row);
@@ -1065,7 +1065,9 @@
         `Name: ${row.full_name}\n` +
         `Prize: *${row.prize_label}*\n` +
         `Coupon code: *${row.coupon_code}*\n\n` +
-        `Show this message at the prize counter to claim your reward.`;
+        (/^off10/.test(row.prize_id)
+          ? `Redeem it within one week on oliohh.in (19–26 Dec): enter this code at checkout for 10% off.`
+          : `Show this message at the prize counter to claim your reward.`);
       $('waBtn').href = `https://wa.me/91${row.phone}?text=${encodeURIComponent(msg)}`;
       $('copyBtn').onclick = () => copyText(row.coupon_code);
       show('result');
