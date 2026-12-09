@@ -52,13 +52,13 @@ ALTER TABLE public.carnival_prizes ADD COLUMN IF NOT EXISTS is_win boolean NOT N
 --   never runs dry.
 INSERT INTO public.carnival_prizes (id, label, weight, remaining, is_win, active, sort_order) VALUES
   ('free_packet',    'Free Oli Ohh pasta packet',                    6, NULL, true,  true, 1),
-  ('pushups_packet', '50 push-ups = free Oli Ohh pasta packet',      8, NULL, true,  true, 2),
-  ('reel_packet',    'Reel + story = free Oli Ohh pasta packet',    10, NULL, true,  true, 3),
-  ('pic_packet',     'Post a pic = free Oli Ohh pasta packet',      10, NULL, true,  true, 4),
+  ('pushups_packet', '50 push-ups = free Oli Ohh pasta packet',      18, NULL, true,  true, 2),
+  ('reel_packet',    'Reel + story = free Oli Ohh pasta packet',    18, NULL, true,  true, 3),
+  ('pic_packet',     'Post a pic = free Oli Ohh pasta packet',      18, NULL, true,  true, 4),
   ('bogo',           'Buy 1 get 1 free',                             8, NULL, true,  true, 5),
   ('off10_online',   '10% off on oliohh.in',                        14, NULL, true,  true, 6),
   ('off10_code',     '10% off coupon code',                         14, NULL, true,  true, 7),
-  ('better_luck',    'Better luck next time',                       70, NULL, false, true, 8)
+  ('better_luck',    'Better luck next time',                       25, NULL, false, true, 8)
 ON CONFLICT (id) DO UPDATE
   SET label      = EXCLUDED.label,
       weight     = EXCLUDED.weight,
@@ -100,16 +100,18 @@ CREATE TABLE IF NOT EXISTS public.carnival_settings (
 INSERT INTO public.carnival_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.carnival_prize_groups (id, label, daily_cap, total_cap, sort_order) VALUES
-  ('free_pasta', 'Free pasta',   30,  60, 1),
-  ('bogo',       'Buy 1 Get 1',  40,  80, 2),
-  ('off10',      '10% off',      50, 100, 3)
+  ('free_pasta', 'Free pasta packet',                 30,  60, 1),
+  ('challenge',  'Challenges (push-ups, reel, pic)',  60, 120, 2),
+  ('bogo',       'Buy 1 Get 1',                       40,  80, 3),
+  ('off10',      '10% off',                           50, 100, 4)
 ON CONFLICT (id) DO UPDATE
   SET label = EXCLUDED.label, daily_cap = EXCLUDED.daily_cap,
       total_cap = EXCLUDED.total_cap, sort_order = EXCLUDED.sort_order;
 
 ALTER TABLE public.carnival_prizes ADD COLUMN IF NOT EXISTS group_id text REFERENCES public.carnival_prize_groups(id);
 UPDATE public.carnival_prizes SET group_id = CASE
-         WHEN id IN ('free_packet', 'pushups_packet', 'reel_packet', 'pic_packet') THEN 'free_pasta'
+         WHEN id = 'free_packet' THEN 'free_pasta'
+         WHEN id IN ('pushups_packet', 'reel_packet', 'pic_packet') THEN 'challenge'
          WHEN id = 'bogo' THEN 'bogo'
          WHEN id IN ('off10_online', 'off10_code') THEN 'off10'
        END, updated_at = now()
