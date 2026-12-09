@@ -1084,7 +1084,7 @@ $$;
 -- 7g. ADMIN LOGIN for dashboard.html (username + password, no Google
 --     sign-in needed). Only a bcrypt hash is stored. A successful login
 --     returns a random session token (only its SHA-256 is stored) that
---     expires after 12 hours. 5 wrong passwords lock that username for
+--     expires 7 days after the dashboard was last open. 5 wrong passwords lock that username for
 --     15 minutes.
 CREATE TABLE IF NOT EXISTS public.carnival_admin_users (
   username    text PRIMARY KEY CHECK (username = lower(username)),
@@ -1143,7 +1143,7 @@ DECLARE
   v_hash      text;
   v_failures  int;
   v_token     text;
-  v_expires   timestamptz := now() + interval '12 hours';
+  v_expires   timestamptz := now() + interval '7 days';
 BEGIN
   IF v_user = '' OR char_length(v_user) > 60 OR p_password IS NULL OR char_length(p_password) > 200 THEN
     RETURN jsonb_build_object('status', 'bad_login');
@@ -1179,14 +1179,21 @@ $$;
 CREATE OR REPLACE FUNCTION public.carnival_admin_dashboard(p_token text)
 RETURNS jsonb
 LANGUAGE plpgsql
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+  v_hash text;
 BEGIN
-  IF p_token IS NULL OR p_token !~ '^[0-9a-f]{64}$' OR NOT EXISTS (
-       SELECT 1 FROM carnival_admin_sessions
-        WHERE token_hash = encode(digest(p_token, 'sha256'), 'hex') AND expires_at > now()) THEN
+  IF p_token IS NULL OR p_token !~ '^[0-9a-f]{64}$' THEN
+    RETURN jsonb_build_object('status', 'expired');
+  END IF;
+  v_hash := encode(digest(p_token, 'sha256'), 'hex');
+  -- Sliding login: stays valid for 7 days after the dashboard was last open.
+  UPDATE carnival_admin_sessions SET expires_at = now() + interval '7 days'
+   WHERE token_hash = v_hash AND expires_at > now() AND expires_at < now() + interval '6 days 23 hours';
+  IF NOT EXISTS (SELECT 1 FROM carnival_admin_sessions WHERE token_hash = v_hash AND expires_at > now()) THEN
     RETURN jsonb_build_object('status', 'expired');
   END IF;
   RETURN carnival_dashboard_data();

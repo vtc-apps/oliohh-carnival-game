@@ -441,7 +441,7 @@
     let data = null;
     let filter = 'all';
     let shown = 100;
-    const REFRESH_MS = 30000;
+    const REFRESH_MS = 5000;   // live: new spins show within ~5 seconds
 
     function show(name) { for (const s of SCREENS) $('screen-' + s).classList.toggle('hidden', s !== name); }
     function setLoading(t) { $('loadingText').textContent = t || 'Loading…'; show('loading'); }
@@ -519,17 +519,17 @@
     // ---------------------------------------------------------- session
     function saveSession(t, user) {
       token = t;
-      try { if (t) sessionStorage.setItem(SS_TOKEN, JSON.stringify({ token: t, user })); else sessionStorage.removeItem(SS_TOKEN); } catch {}
+      // localStorage: survives closing the tab / the phone killing the browser.
+      try { if (t) localStorage.setItem(SS_TOKEN, JSON.stringify({ token: t, user })); else localStorage.removeItem(SS_TOKEN); sessionStorage.removeItem(SS_TOKEN); } catch {}
     }
     function handleStatus(status) {
       if (status === 'ok') return true;
       endSession(status === 'expired' ? 'Your login expired. Please log in again.' : 'Please log in again (' + status + ').');
       return false;
     }
-    function armAutoLock() {
-      clearTimeout(lockTimer);
-      lockTimer = setTimeout(() => { if (token) { onSignOut(); toast('Logged out after inactivity'); } }, AUTO_LOCK_MS);
-    }
+    // No auto logout on inactivity any more (staff asked to stay signed in).
+    // The login lasts 7 days from the last time the dashboard was open; use Sign out on shared devices.
+    function armAutoLock() {}
     function endSession(message) {
       saveSession(null);
       data = null;
@@ -553,13 +553,20 @@
       clearInterval(refreshTimer);
       refreshTimer = setInterval(() => { if (!document.hidden) load({ quiet: true }); }, REFRESH_MS);
     }
+    // Refresh the moment the page is shown again or the connection returns.
+    const refreshNow = () => { if (token && !document.hidden) load({ quiet: true }); };
+    document.addEventListener('visibilitychange', refreshNow);
+    window.addEventListener('focus', refreshNow);
+    window.addEventListener('online', refreshNow);
 
     // ---------------------------------------------------------- dashboard
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const timeOnly = (ts) => (ts ? new Date(ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
 
+    let loading = false;
     async function load({ quiet = false } = {}) {
-      if (!token) return;
+      if (!token || (quiet && loading)) return;
+      loading = true;
       const btn = $('refreshBtn');
       if (!quiet) setBusy(btn, true);
       try {
@@ -568,8 +575,10 @@
         data = res;
         render();
       } catch (err) {
-        toast(friendly(err), 'error');
-      } finally { if (!quiet) setBusy(btn, false); }
+        // Background refresh: stay quiet on a brief network drop, try again next tick.
+        if (!quiet) toast(friendly(err), 'error');
+        else $('updatedAt').textContent = 'Reconnecting…';
+      } finally { loading = false; if (!quiet) setBusy(btn, false); }
     }
 
     function render() {
@@ -806,14 +815,21 @@
       } catch (err) { return fatal('Could not load the app. ' + friendly(err)); }
       // Stay logged in across a page refresh in this tab.
       let saved = null;
-      try { saved = JSON.parse(sessionStorage.getItem(SS_TOKEN) || 'null'); } catch {}
+      try { saved = JSON.parse(localStorage.getItem(SS_TOKEN) || sessionStorage.getItem(SS_TOKEN) || 'null'); } catch {}
       if (saved && saved.token) {
         token = saved.token;
         try {
           const dash = await rpc('carnival_admin_dashboard', { p_token: token });
-          if (dash.status === 'ok') { data = dash; return openDashboard(saved.user); }
-        } catch (err) { console.warn(err); }
-        saveSession(null);
+          if (dash.status === 'ok') { saveSession(token, saved.user); data = dash; return openDashboard(saved.user); }
+          saveSession(null);
+        } catch (err) {
+          // Network trouble is not a logout: keep the login and keep retrying.
+          console.warn(err);
+          saveSession(token, saved.user);
+          openDashboard(saved.user);
+          $('updatedAt').textContent = 'Reconnecting…';
+          return;
+        }
       }
       showLogin();
     }
