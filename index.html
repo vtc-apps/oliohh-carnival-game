@@ -586,18 +586,18 @@
     // file cannot change the odds. `win: false` = no prize, no coupon shown.
     const C = { red: '#b93c2c', cream: '#fdf3e1', blue: '#3b5ba5', orange: '#f6a01e', rose: '#c9645a', pink: '#ff958a', ink: '#2a1410' };
     const PRIZES = [
-      { id: 'free_packet',    tagline: 'Lucky you!',        label: 'Win a free\nOli Ohh\npasta packet',              color: C.red,    text: C.cream },
-      { id: 'better_luck',    tagline: 'Ohh no!',           label: 'Better luck\nnext time',                        color: C.cream,  text: C.red, win: false },
-      { id: 'pushups_packet', tagline: 'Drop & give 50',    label: '50 push-ups\n= free Oli Ohh\npasta packet',     color: C.blue,   text: C.cream },
-      { id: 'better_luck',    tagline: 'Ohh no!',           label: 'Better luck\nnext time',                        color: C.cream,  text: C.red, win: false },
-      { id: 'reel_packet',    tagline: 'Lights, camera...', label: 'Reel + story\n= free Oli Ohh\npasta packet',    color: C.orange, text: C.ink },
-      { id: 'better_luck',    tagline: 'Ohh no!',           label: 'Better luck\nnext time',                        color: C.cream,  text: C.red, win: false },
-      { id: 'pic_packet',     tagline: 'Say cheese!',       label: 'Post a pic\nwith Oli Ohh\n= free Oli Ohh\npasta packet', color: C.rose, text: C.cream },
-      { id: 'better_luck',    tagline: 'Ohh no!',           label: 'Better luck\nnext time',                        color: C.cream,  text: C.red, win: false },
-      { id: 'off10_online',   tagline: 'Shop online',       label: '10% off\non oliohh.in',                         color: C.pink,   text: C.ink },
-      { id: 'better_luck',    tagline: 'Ohh no!',           label: 'Better luck\nnext time',                        color: C.cream,  text: C.red, win: false },
-      { id: 'bogo',           tagline: 'Double the pasta!', label: 'Buy 1\nget 1 free',                             color: C.blue,   text: C.cream },
-      { id: 'off10_code',     tagline: 'Code for you!',     label: '10% off\ncoupon code',                          color: C.orange, text: C.ink },
+      { id: 'free_packet',    tagline: 'Lucky you!',         label: 'Win a free\nOli Ohh\npasta packet',                 color: C.red,    text: C.cream },
+      { id: 'better_luck',    tagline: 'Ohh no!',            label: 'Better luck\nnext time',                           color: C.cream,  text: C.red, win: false },
+      { id: 'pushups_packet', tagline: 'Drop & give 10',     label: '10 push-ups\n= 2 free\nOli Ohh packs',             color: C.blue,   text: C.cream },
+      { id: 'cap_prize',      tagline: 'Hats off!',          label: 'Win an\nOli Ohh cap',                              color: C.red,    text: C.cream },
+      { id: 'reel_packet',    tagline: 'Story time!',        label: 'Post a story\n= free Oli Ohh\npasta packet',      color: C.orange, text: C.ink },
+      { id: 'b3g3',           tagline: 'Triple the pasta!',  label: 'Buy 3\nget 3 free',                                color: C.blue,   text: C.cream },
+      { id: 'pic_packet',     tagline: 'Say cheese!',        label: 'Post a pic\nwith Oli Ohh\n= free Oli Ohh\npasta packet', color: C.rose, text: C.cream },
+      { id: 'b5g5',           tagline: 'Pasta party!',       label: 'Buy 5\nget 5 free',                                color: C.orange, text: C.ink },
+      { id: 'off10_online',   tagline: 'Shop online',        label: '10% off\non oliohh.in',                            color: C.pink,   text: C.ink },
+      { id: 'better_luck',    tagline: 'Ohh no!',            label: 'Better luck\nnext time',                           color: C.cream,  text: C.red, win: false },
+      { id: 'bogo',           tagline: 'Double the pasta!',  label: 'Buy 1\nget 1 free',                                color: C.blue,   text: C.cream },
+      { id: 'off10_code',     tagline: 'Code for you!',      label: '10% off\ncoupon code',                             color: C.orange, text: C.ink },
     ];
 
     // Pinned SDK version (loaded from a CDN; the second URL is a fallback).
@@ -1027,8 +1027,12 @@
 
     // ---------------------------------------------------------------- results
     const CHALLENGE_NOTES = {
-      pushups_packet: 'Do your 50 push-ups at the Oli Ohh stall, then show this coupon to collect your free pasta packet.',
-      reel_packet: 'Post a reel + story featuring Oli Ohh, show it at the stall with this coupon, and collect your free pasta packet.',
+      pushups_packet: 'Do 10 push-ups at the Oli Ohh stall, then show this coupon to collect 2 free pasta packs.',
+      reel_packet: 'Post a story featuring Oli Ohh, show it at the stall with this coupon, and collect your free pasta packet.',
+      cap_prize: 'Show this coupon at the Oli Ohh stall to collect your Oli Ohh cap.',
+      b3g3: 'Show this coupon at the Oli Ohh stall: buy 3 pasta packs and get 3 more free.',
+      b5g5: 'Show this coupon at the Oli Ohh stall: buy 5 pasta packs and get 5 more free.',
+      bogo: 'Show this coupon at the Oli Ohh stall: buy 1 pasta pack and get 1 more free.',
       pic_packet: 'Post a pic with Oli Ohh, show it at the stall with this coupon, and collect your free pasta packet.',
       off10_online: 'Redeem it within one week on oliohh.in (19–26 Dec): enter this code at checkout for 10% off. One use per code.',
       off10_code: 'Redeem it within one week on oliohh.in (19–26 Dec): enter this code at checkout for 10% off. One use per code.',
