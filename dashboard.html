@@ -654,7 +654,7 @@
         const wl1 = el('span'); if (w.offers_ok) wl1.append(el('span', 'tag offers', 'Offers OK'), ' '); wl1.append(w.email || '');
         tm.append(wl1, el('span', null, 'Registered ' + timeOnly(w.created_at)));
         const act = el('div', 'act'); if (w.phone) act.append(deleteButton(w.phone, w.full_name, false));
-        li.append(el('div', 'nm', w.full_name + (w.gender ? ' · ' + GENDER[w.gender] : '')), ph, tm, act);
+        li.append(el('div', 'nm', w.full_name + (w.gender ? ' · ' + GENDER[w.gender] : '') + (w.location ? ' · ' + w.location : '')), ph, tm, act);
         wl.append(li);
       }
     }
@@ -736,7 +736,7 @@
         if (filter === 'redeemed' && !s.redeemed) return false;
         if (filter === 'nowin' && s.is_win !== false) return false;
         if (!q) return true;
-        return [s.full_name, s.phone, s.coupon_code, s.prize_label, s.email].some((v) => (v || '').toLowerCase().replace(/\s+/g, '').includes(q));
+        return [s.full_name, s.phone, s.coupon_code, s.prize_label, s.email, s.location].some((v) => (v || '').toLowerCase().replace(/\s+/g, '').includes(q));
       });
     }
 
@@ -753,7 +753,7 @@
         const left = el('span'); left.append(tag, ' '); if (s.offers_ok) left.append(el('span', 'tag offers', 'Offers OK'), ' '); left.append('Spun ' + timeOnly(s.created_at));
         tm.append(left, el('span', null, s.redeemed ? 'Redeemed ' + timeOnly(s.redeemed_at) + (s.redeemed_by ? ' · ' + s.redeemed_by : '') : (s.email || '')));
         const act = el('div', 'act'); act.append(deleteButton(s.phone || s.coupon_code, s.full_name, s.is_win !== false));
-        li.append(el('div', 'nm', s.full_name + (s.gender ? ' · ' + GENDER[s.gender] : '')), ph, el('div', 'pz', s.prize_label), el('div', 'cp', s.is_win === false ? '' : s.coupon_code), tm, act);
+        li.append(el('div', 'nm', s.full_name + (s.gender ? ' · ' + GENDER[s.gender] : '') + (s.location ? ' · ' + s.location : '')), ph, el('div', 'pz', s.prize_label), el('div', 'cp', s.is_win === false ? '' : s.coupon_code), tm, act);
         list.append(li);
       }
       $('moreBtn').classList.toggle('hidden', rows.length <= shown);
@@ -762,12 +762,12 @@
     function downloadCsv() {
       if (!data) return;
       const esc = (v) => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-      const lines = [['Name', 'Gender', 'Mobile', 'Email', 'Offers consent', 'Consent given at', 'Prize', 'Coupon', 'Status', 'Spun at', 'Redeemed at', 'Redeemed by'].join(',')];
+      const lines = [['Name', 'Gender', 'Locality', 'Mobile', 'Email', 'Offers consent', 'Consent given at', 'Prize', 'Coupon', 'Status', 'Spun at', 'Redeemed at', 'Redeemed by'].join(',')];
       const ok = (r) => [r.offers_ok ? 'Yes' : 'No', r.offers_ok && r.consent_at ? fmt(r.consent_at) : ''];
       for (const s of data.spins || []) {
-        lines.push([s.full_name, GENDER[s.gender] || '', s.phone, s.email, ...ok(s), s.prize_label, s.is_win === false ? '' : s.coupon_code, s.is_win === false ? 'No prize' : s.redeemed ? 'Redeemed' : 'To redeem', fmt(s.created_at), s.redeemed ? fmt(s.redeemed_at) : '', s.redeemed_by || ''].map(esc).join(','));
+        lines.push([s.full_name, GENDER[s.gender] || '', s.location || '', s.phone, s.email, ...ok(s), s.prize_label, s.is_win === false ? '' : s.coupon_code, s.is_win === false ? 'No prize' : s.redeemed ? 'Redeemed' : 'To redeem', fmt(s.created_at), s.redeemed ? fmt(s.redeemed_at) : '', s.redeemed_by || ''].map(esc).join(','));
       }
-      for (const w of data.waiting || []) lines.push([w.full_name, GENDER[w.gender] || '', w.phone, w.email, ...ok(w), '', '', 'Not spun yet', '', '', ''].map(esc).join(','));
+      for (const w of data.waiting || []) lines.push([w.full_name, GENDER[w.gender] || '', w.location || '', w.phone, w.email, ...ok(w), '', '', 'Not spun yet', '', '', ''].map(esc).join(','));
       const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
