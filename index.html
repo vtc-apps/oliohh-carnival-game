@@ -83,7 +83,15 @@
       transition: border-color .25s var(--ease), box-shadow .25s var(--ease);
     }
     .input.select { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--red) 50%), linear-gradient(135deg, var(--red) 50%, transparent 50%); background-position: calc(100% - 20px) 50%, calc(100% - 14px) 50%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 36px; }
-    .input.select:has(option[value='']:checked) { color: #b9a59a; }
+    .combo { position: relative; }
+    .combo .input { padding-right: 44px; }
+    .combo-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; background: none; color: var(--red); font-size: 16px; cursor: pointer; }
+    .combo-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; max-height: 260px; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0; padding: 4px 0; list-style: none; background: #fff; border: 2px solid var(--red); border-radius: 12px; box-shadow: 0 10px 24px rgba(42,20,16,.18); }
+    .combo-list li { padding: 11px 14px; font-size: 15px; color: var(--ink); cursor: pointer; }
+    .combo-list li.grp { padding: 8px 14px 4px; font-family: var(--f-btn); font-size: 12px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--red); cursor: default; }
+    .combo-list li.opt.active, .combo-list li.opt:hover { background: #fdeee9; }
+    .combo-list li.none { color: var(--muted); font-size: 13.5px; cursor: default; }
+    .combo-list mark { background: none; color: var(--red); font-weight: 700; }
     label small.opt { font-family: var(--f-body); font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); font-size: 12px; }
     .input::placeholder, .phone-wrap input::placeholder { color: #b9a59a; }
     .input:focus, .phone-wrap:focus-within { border-color: var(--red); box-shadow: 4px 4px 0 rgba(164,35,37,.18); }
@@ -417,8 +425,13 @@
           </div>
           <div class="field-error" id="genderError"></div>
 
-          <label for="areaInput">Locality <small class="opt">(optional)</small></label>
-          <select class="input select" id="areaInput">
+          <label for="areaSearch">Locality <small class="opt">(optional)</small></label>
+          <div class="combo">
+            <input class="input" id="areaSearch" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="areaList" autocomplete="off" autocapitalize="words" enterkeyhint="done" maxlength="80" placeholder="Type to search, e.g. Rohini or Sector 62" />
+            <button type="button" class="combo-clear hidden" id="areaClear" aria-label="Clear locality">✕</button>
+            <ul class="combo-list hidden" id="areaList" role="listbox"></ul>
+          </div>
+          <select class="hidden" id="areaInput" aria-hidden="true" tabindex="-1">
             <option value="" selected>Choose your locality (optional)</option>
             <optgroup label="Delhi">
               <option value="Delhi – Connaught Place">Connaught Place</option>
@@ -1111,6 +1124,94 @@
       }
     }
 
+
+    // ---------------------------------------------------------------- locality search
+    // Type-to-search list built from the <select id="areaInput"> options.
+    // A typed locality that isn't in the list is saved as typed.
+    const areaCombo = (() => {
+      const input = $('areaSearch'), list = $('areaList'), clear = $('areaClear'), sel = $('areaInput');
+      const items = [];
+      for (const g of sel.querySelectorAll('optgroup')) {
+        for (const o of g.querySelectorAll('option')) items.push({ value: o.value, label: o.textContent, group: g.label, key: (o.value + ' ' + g.label).toLowerCase() });
+      }
+      let shown = [], active = -1;
+      const norm = (t) => t.toLowerCase().replace(/\s+/g, ' ').trim();
+      function hl(text, q) {
+        const span = document.createElement('span');
+        const i = q ? text.toLowerCase().indexOf(q) : -1;
+        if (i < 0) { span.textContent = text; return span; }
+        const m = document.createElement('mark'); m.textContent = text.slice(i, i + q.length);
+        span.append(text.slice(0, i), m, text.slice(i + q.length));
+        return span;
+      }
+      function render() {
+        const q = norm(input.value);
+        const words = q.split(' ').filter(Boolean);
+        shown = items.filter((it) => words.every((w) => it.key.includes(w)));
+        list.textContent = ''; active = -1;
+        let grp = '';
+        for (const [i, it] of shown.entries()) {
+          if (it.group !== grp) { grp = it.group; const h = document.createElement('li'); h.className = 'grp'; h.textContent = grp; h.setAttribute('role', 'presentation'); list.append(h); }
+          const li = document.createElement('li'); li.className = 'opt'; li.setAttribute('role', 'option'); li.dataset.i = i;
+          li.append(hl(it.label, words[0] || ''));
+          list.append(li);
+        }
+        if (!shown.length) {
+          const li = document.createElement('li'); li.className = 'none';
+          li.textContent = q ? `Not in the list. We'll save "${input.value.trim()}".` : 'No matches';
+          list.append(li);
+        }
+      }
+      function open() { render(); list.classList.remove('hidden'); input.setAttribute('aria-expanded', 'true'); list.scrollTop = 0; }
+      function close() { list.classList.add('hidden'); input.setAttribute('aria-expanded', 'false'); }
+      function pick(it) { sel.value = it.value; input.value = it.value; clear.classList.remove('hidden'); close(); fieldError('areaError'); input.blur(); }
+      function setActive(n) {
+        const opts = list.querySelectorAll('li.opt');
+        if (!opts.length) return;
+        active = (n + opts.length) % opts.length;
+        opts.forEach((o, k) => o.classList.toggle('active', k === active));
+        opts[active].scrollIntoView({ block: 'nearest' });
+      }
+      // Lift the box to the top so the list stays visible above the phone keyboard.
+      input.addEventListener('focus', () => { open(); setTimeout(() => input.scrollIntoView({ block: 'start', behavior: 'smooth' }), 300); });
+      input.addEventListener('input', () => { sel.value = ''; clear.classList.toggle('hidden', !input.value); open(); });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') { e.preventDefault(); if (list.classList.contains('hidden')) open(); setActive(active + 1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
+        else if (e.key === 'Escape') close();
+        else if (e.key === 'Enter' && !list.classList.contains('hidden')) {
+          e.preventDefault();
+          const it = shown[active >= 0 ? active : 0];
+          if (it && input.value.trim()) pick(it); else { close(); input.blur(); }
+        }
+      });
+      // pointerdown (not click) so the choice lands before the input loses focus.
+      list.addEventListener('pointerdown', (e) => {
+        const li = e.target.closest('li.opt');
+        e.preventDefault();
+        if (li) pick(shown[+li.dataset.i]);
+      });
+      input.addEventListener('blur', () => setTimeout(close, 120));
+      clear.addEventListener('click', () => { sel.value = ''; input.value = ''; clear.classList.add('hidden'); input.focus(); });
+      document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.combo')) close(); });
+      return {
+        value() {
+          if (sel.value) return sel.value;
+          const t = input.value.replace(/\s+/g, ' ').trim();
+          if (!t) return '';
+          const exact = items.find((it) => norm(it.value) === norm(t) || norm(it.label) === norm(t));
+          return exact ? exact.value : t.slice(0, 80);
+        },
+        set(v) {
+          const it = items.find((x) => x.value === v);
+          sel.value = it ? v : '';
+          input.value = v || '';
+          clear.classList.toggle('hidden', !v);
+          close();
+        },
+      };
+    })();
+
     // ---------------------------------------------------------------- data
     // What this phone already won ({status:'free'} if it has not spun yet).
     async function fetchMySpin() {
@@ -1127,7 +1228,7 @@
       const draft = readDraft() || {};
       $('nameInput').value = draft.fullName || '';
       for (const r of document.querySelectorAll('input[name="gender"]')) r.checked = r.value === draft.gender;
-      $('areaInput').value = [...$('areaInput').options].some((o) => o.value && o.value === draft.area) ? draft.area : '';
+      areaCombo.set(draft.area || '');
       fieldError('nameError'); fieldError('genderError'); fieldError('areaError');
       show('register');
     }
@@ -1151,7 +1252,7 @@
       if (fullName.length < 2 || fullName.length > 80 || !/[\p{L}]/u.test(fullName)) { fieldError('nameError', 'Please enter your name.'); ok = false; }
       const gender = document.querySelector('input[name="gender"]:checked')?.value || '';
       if (!gender) { fieldError('genderError', 'Please choose an option.'); ok = false; }
-      const area = $('areaInput').value || null;
+      const area = areaCombo.value() || null;
       if (!ok) return;
       try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, gender, area })); } catch {}
       $('resetNotice').classList.add('hidden');
@@ -1245,7 +1346,7 @@
       registration = null;
       $('nameInput').value = '';
       document.querySelectorAll('input[name="gender"]').forEach((r) => { r.checked = false; });
-      $('areaInput').value = '';
+      areaCombo.set('');
       showRegister();
       $('resetNotice').classList.remove('hidden');
     }
@@ -1311,7 +1412,6 @@
     $('registerForm').addEventListener('submit', onRegister);
     $('registerForm').addEventListener('change', (e) => { if (e.target.name === 'gender') fieldError('genderError'); });
     $('nameInput').addEventListener('input', () => fieldError('nameError'));
-    $('areaInput').addEventListener('change', () => fieldError('areaError'));
     $('spinBtn').addEventListener('click', onSpin);
     $('fatalRetry').addEventListener('click', () => window.location.reload());
     window.addEventListener('offline', () => toast('You are offline. Reconnect to continue.', 'error'));
