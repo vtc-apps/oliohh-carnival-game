@@ -649,14 +649,21 @@
       if (!waiting.length) wl.append(el('li', 'empty', 'Everyone who registered has spun.'));
       for (const w of waiting) {
         const li = el('li');
-        const ph = el('div', 'ph'); const a = el('a', null, prettyPhone(w.phone)); a.href = 'tel:+91' + w.phone; ph.append(a);
+        const ph = phoneCell(w.phone);
         const tm = el('div', 'tm');
         const wl1 = el('span'); if (w.offers_ok) wl1.append(el('span', 'tag offers', 'Offers OK'), ' '); wl1.append(w.email || '');
         tm.append(wl1, el('span', null, 'Registered ' + timeOnly(w.created_at)));
-        const act = el('div', 'act'); act.append(deleteButton(w.phone, w.full_name, false));
+        const act = el('div', 'act'); if (w.phone) act.append(deleteButton(w.phone, w.full_name, false));
         li.append(el('div', 'nm', w.full_name + (w.gender ? ' · ' + GENDER[w.gender] : '')), ph, tm, act);
         wl.append(li);
       }
+    }
+
+    // New players (name + gender only) have no mobile number.
+    function phoneCell(phone) {
+      const ph = el('div', 'ph');
+      if (phone) { const a = el('a', null, prettyPhone(phone)); a.href = 'tel:+91' + phone; ph.append(a); } else ph.append('');
+      return ph;
     }
 
     // Two taps: the first arms the button, the second deletes.
@@ -678,7 +685,7 @@
         try {
           const res = await rpc('carnival_admin_delete_player', { p_token: token, p_phone: phone });
           if (res.status === 'expired') return handleStatus('expired');
-          if (res.status === 'deleted') toast(`Deleted ${name}. They can sign in and play again.`, 'success');
+          if (res.status === 'deleted') toast(`Deleted ${name}. They can play again.`, 'success');
           else toast('Already removed.', '');
           await load({ quiet: true });
         } catch (err) {
@@ -692,16 +699,17 @@
     let showAllCodes = false;
     function renderCodes() {
       const codes = data?.codes || [];
-      const used = codes.filter((c) => c.phone).length;
+      const given = (c) => !!c.assigned_at;
+      const used = codes.filter(given).length;
       $('codeUsed').textContent = used; $('codeTotal').textContent = codes.length;
       const list = $('codeList'); list.textContent = '';
       if (!codes.length) { list.append(el('li', 'empty', 'No website codes set up.')); return; }
-      const rows = showAllCodes ? codes : codes.filter((c) => c.phone).concat(codes.filter((c) => !c.phone).slice(0, 3));
+      const rows = showAllCodes ? codes : codes.filter(given).concat(codes.filter((c) => !given(c)).slice(0, 3));
       for (const c of rows) {
         const li = el('li');
         li.append(el('div', 'cp', c.code), el('div', 'ph', c.phone ? prettyPhone(c.phone) : ''));
         const tm = el('div', 'tm');
-        tm.append(el('span', null, c.phone ? c.full_name : 'Free · next winner gets it'), el('span', null, c.phone ? 'Given ' + timeOnly(c.assigned_at) : '#' + c.seq));
+        tm.append(el('span', null, given(c) ? c.full_name : 'Free · next winner gets it'), el('span', null, given(c) ? 'Given ' + timeOnly(c.assigned_at) : '#' + c.seq));
         li.append(tm);
         li.querySelector('.cp').style.textAlign = 'left';
         list.append(li);
@@ -712,7 +720,7 @@
       const codes = data?.codes || [];
       const esc = (v) => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
       const lines = [['#', 'Code', 'Status', 'Name', 'Mobile', 'Given at'].join(',')];
-      for (const c of codes) lines.push([c.seq, c.code, c.phone ? 'Given' : 'Free', c.full_name, c.phone, c.phone ? fmt(c.assigned_at) : ''].map(esc).join(','));
+      for (const c of codes) lines.push([c.seq, c.code, c.assigned_at ? 'Given' : 'Free', c.full_name, c.phone, c.assigned_at ? fmt(c.assigned_at) : ''].map(esc).join(','));
       const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -739,12 +747,12 @@
       if (!rows.length) list.append(el('li', 'empty', data?.spins?.length ? 'No spins match.' : 'No spins yet.'));
       for (const s of rows.slice(0, shown)) {
         const li = el('li');
-        const ph = el('div', 'ph'); const a = el('a', null, prettyPhone(s.phone)); a.href = 'tel:+91' + s.phone; ph.append(a);
+        const ph = phoneCell(s.phone);
         const tag = s.is_win === false ? el('span', 'tag none', 'No prize') : s.redeemed ? el('span', 'tag used', 'Redeemed') : el('span', 'tag ok', 'To redeem');
         const tm = el('div', 'tm');
         const left = el('span'); left.append(tag, ' '); if (s.offers_ok) left.append(el('span', 'tag offers', 'Offers OK'), ' '); left.append('Spun ' + timeOnly(s.created_at));
         tm.append(left, el('span', null, s.redeemed ? 'Redeemed ' + timeOnly(s.redeemed_at) + (s.redeemed_by ? ' · ' + s.redeemed_by : '') : (s.email || '')));
-        const act = el('div', 'act'); act.append(deleteButton(s.phone, s.full_name, s.is_win !== false));
+        const act = el('div', 'act'); act.append(deleteButton(s.phone || s.coupon_code, s.full_name, s.is_win !== false));
         li.append(el('div', 'nm', s.full_name + (s.gender ? ' · ' + GENDER[s.gender] : '')), ph, el('div', 'pz', s.prize_label), el('div', 'cp', s.is_win === false ? '' : s.coupon_code), tm, act);
         list.append(li);
       }
