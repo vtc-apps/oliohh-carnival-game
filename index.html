@@ -82,6 +82,9 @@
       color: var(--ink); font-size: 16px; font-family: var(--f-body); padding: 13px 14px; outline: none;
       transition: border-color .25s var(--ease), box-shadow .25s var(--ease);
     }
+    .input.select { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--red) 50%), linear-gradient(135deg, var(--red) 50%, transparent 50%); background-position: calc(100% - 20px) 50%, calc(100% - 14px) 50%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 36px; }
+    .input.select:has(option[value='']:checked) { color: #b9a59a; }
+    label small.opt { font-family: var(--f-body); font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); font-size: 12px; }
     .input::placeholder, .phone-wrap input::placeholder { color: #b9a59a; }
     .input:focus, .phone-wrap:focus-within { border-color: var(--red); box-shadow: 4px 4px 0 rgba(164,35,37,.18); }
     .phone-wrap { display: flex; align-items: center; padding: 0; overflow: hidden; }
@@ -413,6 +416,126 @@
             <label><input type="radio" name="gender" value="other" />Prefer not to say</label>
           </div>
           <div class="field-error" id="genderError"></div>
+
+          <label for="areaInput">Locality <small class="opt">(optional)</small></label>
+          <select class="input select" id="areaInput">
+            <option value="" selected>Choose your locality (optional)</option>
+            <optgroup label="Delhi">
+              <option value="Delhi – Connaught Place">Connaught Place</option>
+              <option value="Delhi – Karol Bagh">Karol Bagh</option>
+              <option value="Delhi – Chandni Chowk">Chandni Chowk</option>
+              <option value="Delhi – Paharganj">Paharganj</option>
+              <option value="Delhi – Civil Lines">Civil Lines</option>
+              <option value="Delhi – Model Town">Model Town</option>
+              <option value="Delhi – Kamla Nagar">Kamla Nagar</option>
+              <option value="Delhi – Rohini">Rohini</option>
+              <option value="Delhi – Pitampura">Pitampura</option>
+              <option value="Delhi – Shalimar Bagh">Shalimar Bagh</option>
+              <option value="Delhi – Ashok Vihar">Ashok Vihar</option>
+              <option value="Delhi – Narela">Narela</option>
+              <option value="Delhi – Rajouri Garden">Rajouri Garden</option>
+              <option value="Delhi – Punjabi Bagh">Punjabi Bagh</option>
+              <option value="Delhi – Janakpuri">Janakpuri</option>
+              <option value="Delhi – Paschim Vihar">Paschim Vihar</option>
+              <option value="Delhi – Tilak Nagar">Tilak Nagar</option>
+              <option value="Delhi – Uttam Nagar">Uttam Nagar</option>
+              <option value="Delhi – Dwarka">Dwarka</option>
+              <option value="Delhi – Palam">Palam</option>
+              <option value="Delhi – Vasant Kunj">Vasant Kunj</option>
+              <option value="Delhi – Vasant Vihar">Vasant Vihar</option>
+              <option value="Delhi – Saket">Saket</option>
+              <option value="Delhi – Hauz Khas">Hauz Khas</option>
+              <option value="Delhi – Malviya Nagar">Malviya Nagar</option>
+              <option value="Delhi – Greater Kailash">Greater Kailash</option>
+              <option value="Delhi – Mehrauli">Mehrauli</option>
+              <option value="Delhi – Chhatarpur">Chhatarpur</option>
+              <option value="Delhi – Lajpat Nagar">Lajpat Nagar</option>
+              <option value="Delhi – Defence Colony">Defence Colony</option>
+              <option value="Delhi – South Extension">South Extension</option>
+              <option value="Delhi – Kalkaji">Kalkaji</option>
+              <option value="Delhi – Okhla">Okhla</option>
+              <option value="Delhi – Jasola">Jasola</option>
+              <option value="Delhi – Sarita Vihar">Sarita Vihar</option>
+              <option value="Delhi – Nehru Place">Nehru Place</option>
+              <option value="Delhi – Chanakyapuri">Chanakyapuri</option>
+              <option value="Delhi – Laxmi Nagar">Laxmi Nagar</option>
+              <option value="Delhi – Preet Vihar">Preet Vihar</option>
+              <option value="Delhi – Mayur Vihar">Mayur Vihar</option>
+              <option value="Delhi – Shahdara">Shahdara</option>
+              <option value="Delhi – Dilshad Garden">Dilshad Garden</option>
+              <option value="Other Delhi area">Other Delhi area</option>
+            </optgroup>
+            <optgroup label="Noida">
+              <option value="Noida – Sector 18">Sector 18</option>
+              <option value="Noida – Sector 15 / 16">Sector 15 / 16</option>
+              <option value="Noida – Sector 50">Sector 50</option>
+              <option value="Noida – Sector 62">Sector 62</option>
+              <option value="Noida – Sector 76–78">Sector 76–78</option>
+              <option value="Noida – Sector 104 / 137">Sector 104 / 137</option>
+              <option value="Noida – Noida Expressway">Noida Expressway</option>
+              <option value="Noida – Noida Extension (Greater Noida West)">Noida Extension (Greater Noida West)</option>
+              <option value="Noida – Greater Noida">Greater Noida</option>
+              <option value="Other Noida area">Other Noida area</option>
+            </optgroup>
+            <optgroup label="Gurugram (Haryana)">
+              <option value="Gurugram – DLF Phase 1–5">DLF Phase 1–5</option>
+              <option value="Gurugram – Golf Course Road">Golf Course Road</option>
+              <option value="Gurugram – Sohna Road">Sohna Road</option>
+              <option value="Gurugram – MG Road">MG Road</option>
+              <option value="Gurugram – Cyber City">Cyber City</option>
+              <option value="Gurugram – Sector 14 / 15">Sector 14 / 15</option>
+              <option value="Gurugram – Sector 56 / 57">Sector 56 / 57</option>
+              <option value="Gurugram – South City">South City</option>
+              <option value="Gurugram – Palam Vihar">Palam Vihar</option>
+              <option value="Gurugram – New Gurgaon (Sec 80+)">New Gurgaon (Sec 80+)</option>
+              <option value="Other Gurugram area">Other Gurugram area</option>
+            </optgroup>
+            <optgroup label="Faridabad (Haryana)">
+              <option value="Faridabad – NIT Faridabad">NIT Faridabad</option>
+              <option value="Faridabad – Sector 15 / 16 / 21">Sector 15 / 16 / 21</option>
+              <option value="Faridabad – Old Faridabad">Old Faridabad</option>
+              <option value="Faridabad – Greater Faridabad">Greater Faridabad</option>
+              <option value="Faridabad – Ballabgarh">Ballabgarh</option>
+              <option value="Faridabad – Surajkund">Surajkund</option>
+              <option value="Other Faridabad area">Other Faridabad area</option>
+            </optgroup>
+            <optgroup label="Rest of Haryana">
+              <option value="Haryana – Sonipat">Sonipat</option>
+              <option value="Haryana – Panipat">Panipat</option>
+              <option value="Haryana – Karnal">Karnal</option>
+              <option value="Haryana – Rohtak">Rohtak</option>
+              <option value="Haryana – Bahadurgarh">Bahadurgarh</option>
+              <option value="Haryana – Ambala">Ambala</option>
+              <option value="Haryana – Panchkula">Panchkula</option>
+              <option value="Other Haryana city">Other Haryana city</option>
+            </optgroup>
+            <optgroup label="Mumbai">
+              <option value="Mumbai – South Mumbai (Colaba / Fort)">South Mumbai (Colaba / Fort)</option>
+              <option value="Mumbai – Worli">Worli</option>
+              <option value="Mumbai – Lower Parel">Lower Parel</option>
+              <option value="Mumbai – Dadar">Dadar</option>
+              <option value="Mumbai – Bandra">Bandra</option>
+              <option value="Mumbai – Khar / Santacruz">Khar / Santacruz</option>
+              <option value="Mumbai – Juhu">Juhu</option>
+              <option value="Mumbai – Andheri">Andheri</option>
+              <option value="Mumbai – Powai">Powai</option>
+              <option value="Mumbai – Goregaon">Goregaon</option>
+              <option value="Mumbai – Malad">Malad</option>
+              <option value="Mumbai – Kandivali">Kandivali</option>
+              <option value="Mumbai – Borivali">Borivali</option>
+              <option value="Mumbai – Chembur">Chembur</option>
+              <option value="Mumbai – Ghatkopar">Ghatkopar</option>
+              <option value="Mumbai – Mulund">Mulund</option>
+              <option value="Mumbai – Thane">Thane</option>
+              <option value="Mumbai – Navi Mumbai">Navi Mumbai</option>
+              <option value="Other Mumbai area">Other Mumbai area</option>
+            </optgroup>
+            <optgroup label="Other">
+              <option value="Ghaziabad">Ghaziabad</option>
+              <option value="Other city">Other city</option>
+            </optgroup>
+          </select>
+          <div class="field-error" id="areaError"></div>
           <div class="hint">One spin per person.</div>
 
           <button class="btn" type="submit" id="registerBtn">Unlock my spin 🔓</button>
@@ -567,7 +690,7 @@
     }
 
     let client = null;
-    let registration = null;   // { fullName, gender }
+    let registration = null;   // { fullName, gender, area }
     let spinInFlight = false;
 
     // ---------------------------------------------------------------- UI utils
@@ -625,6 +748,7 @@
       if (m.includes('VENUE_KEY_REQUIRED')) return 'Please scan the QR code at the Oli Ohh stall to play.';
       if (m.includes('EVENT_OVER')) return 'The Sorbet Soirée game has ended. Thank you for visiting!';
       if (m.includes('NOT_REGISTERED')) return 'Please fill in your details again, then spin.';
+      if (m.includes('INVALID_LOCATION')) return 'Please choose your locality from the list.';
       if (m.includes('INVALID_GENDER')) return 'Please choose an option for gender.';
       if (m.includes('DEVICE_REQUIRED')) return 'Please allow this site to store data (turn off private browsing) and try again.';
       if (m.includes('NO_PRIZES_LEFT')) return 'All prizes have been given out. Thank you for visiting!';
@@ -1003,12 +1127,13 @@
       const draft = readDraft() || {};
       $('nameInput').value = draft.fullName || '';
       for (const r of document.querySelectorAll('input[name="gender"]')) r.checked = r.value === draft.gender;
-      fieldError('nameError'); fieldError('genderError');
+      $('areaInput').value = [...$('areaInput').options].some((o) => o.value && o.value === draft.area) ? draft.area : '';
+      fieldError('nameError'); fieldError('genderError'); fieldError('areaError');
       show('register');
     }
 
-    function openWheel(fullName, gender) {
-      registration = { fullName, gender };
+    function openWheel(fullName, gender, area) {
+      registration = { fullName, gender, area };
       $('spinName').textContent = fullName.split(' ')[0];
       $('spinError').classList.add('hidden');
       $('spinBtn').disabled = false;
@@ -1026,10 +1151,11 @@
       if (fullName.length < 2 || fullName.length > 80 || !/[\p{L}]/u.test(fullName)) { fieldError('nameError', 'Please enter your name.'); ok = false; }
       const gender = document.querySelector('input[name="gender"]:checked')?.value || '';
       if (!gender) { fieldError('genderError', 'Please choose an option.'); ok = false; }
+      const area = $('areaInput').value || null;
       if (!ok) return;
-      try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, gender })); } catch {}
+      try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, gender, area })); } catch {}
       $('resetNotice').classList.add('hidden');
-      openWheel(fullName, gender);
+      openWheel(fullName, gender, area);
     }
 
     async function onSpin() {
@@ -1043,7 +1169,7 @@
 
       // 1) Fire the save request at this exact moment (before any animation).
       //    A slow reply is not retried (it may have gone through); we check instead.
-      const request = rpc('carnival_quick_spin', { p_full_name: registration.fullName, p_gender: registration.gender, p_device_id: DEVICE_ID, p_venue_key: VENUE_KEY }, { retryTimeouts: false });
+      const request = rpc('carnival_quick_spin', { p_full_name: registration.fullName, p_gender: registration.gender, p_location: registration.area || null, p_device_id: DEVICE_ID, p_venue_key: VENUE_KEY }, { retryTimeouts: false });
       // 2) Start the wheel immediately; it free-spins until the server answers.
       wheel.kick();
 
@@ -1119,6 +1245,7 @@
       registration = null;
       $('nameInput').value = '';
       document.querySelectorAll('input[name="gender"]').forEach((r) => { r.checked = false; });
+      $('areaInput').value = '';
       showRegister();
       $('resetNotice').classList.remove('hidden');
     }
@@ -1184,6 +1311,7 @@
     $('registerForm').addEventListener('submit', onRegister);
     $('registerForm').addEventListener('change', (e) => { if (e.target.name === 'gender') fieldError('genderError'); });
     $('nameInput').addEventListener('input', () => fieldError('nameError'));
+    $('areaInput').addEventListener('change', () => fieldError('areaError'));
     $('spinBtn').addEventListener('click', onSpin);
     $('fatalRetry').addEventListener('click', () => window.location.reload());
     window.addEventListener('offline', () => toast('You are offline. Reconnect to continue.', 'error'));
