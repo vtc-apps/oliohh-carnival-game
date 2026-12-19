@@ -1173,7 +1173,9 @@
         if (existing) return showResult(existing, { fresh: false });
         try { localStorage.removeItem(LS_PLAYED); } catch {}
       } catch (err) {
-        return fatal('Could not check your spin. ' + friendlyError(err));
+        // Don't block the player: the database still allows only one spin
+        // per phone and shows the earlier prize if this phone already played.
+        console.warn('spin check failed', err);
       }
       showRegister();
     }
