@@ -379,10 +379,6 @@
         <div class="brand">
           <div></div>
         </div>
-        <div class="user-chip hidden" id="userChip">
-          <span id="userEmail"></span>
-          <button type="button" id="signOutBtn">Sign out</button>
-        </div>
       </header>
 
       <!-- LOADING -->
@@ -400,56 +396,15 @@
         <button class="btn" type="button" id="fatalRetry">Try again</button>
       </section>
 
-      <!-- LOGIN -->
-      <section id="screen-login" class="screen hidden">
-        <h2>Spin &amp; win! 🎁</h2>
-        <p class="reset-notice hidden" id="resetNotice">Your previous entry was reset by the Oli Ohh team. Sign up again below to get a new spin.</p>
-        <p class="lead" id="loginLead">Step 1 of 2: sign in with your email to get your <strong>one free spin</strong> for a chance to win free pasta and offers.</p>
-        <div class="alert info hidden" id="loginWho"></div>
-
-        <button class="btn google" type="button" id="googleBtn">
-          <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
-          Continue with Google
-        </button>
-
-        <div class="divider" id="otpDivider">or use email</div>
-
-        <form id="emailForm" novalidate>
-          <label for="emailInput">Email address</label>
-          <input class="input" id="emailInput" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required />
-          <div class="field-error" id="emailError"></div>
-          <button class="btn" type="submit" id="sendCodeBtn">Send login code</button>
-        </form>
-
-        <form id="otpForm" class="hidden" novalidate>
-          <label for="otpInput">Enter the 6-digit code</label>
-          <input class="input otp-input" id="otpInput" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" required />
-          <div class="hint" id="otpHint"></div>
-          <div class="field-error" id="otpError"></div>
-          <button class="btn" type="submit" id="verifyBtn">Verify &amp; continue</button>
-          <div class="center">
-            <button class="link-btn" type="button" id="resendBtn">Resend code</button>
-            <button class="link-btn" type="button" id="changeEmailBtn">Change email</button>
-          </div>
-        </form>
-      </section>
-
       <!-- REGISTER -->
       <section id="screen-register" class="screen hidden">
         <h2 id="registerTitle">Spin &amp; win! 🎁</h2>
-        <p class="lead" id="registerLead">Step 2 of 2: enter your details to unlock your <strong>one free spin</strong>.</p>
+        <p class="reset-notice hidden" id="resetNotice">Your previous entry was reset by the Oli Ohh team. Enter your details again to get a new spin.</p>
+        <p class="lead" id="registerLead">Enter your name to unlock your <strong>one free spin</strong> for a chance to win free pasta and offers.</p>
         <form id="registerForm" novalidate>
-          <label for="nameInput">Full name</label>
+          <label for="nameInput">Your name</label>
           <input class="input" id="nameInput" type="text" autocomplete="name" maxlength="80" placeholder="e.g. Priya Sharma" required />
           <div class="field-error" id="nameError"></div>
-
-          <label for="phoneInput">Mobile number</label>
-          <div class="phone-wrap">
-            <span>+91</span>
-            <input id="phoneInput" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="18" placeholder="98765 43210" required />
-          </div>
-          <div class="hint">One spin per person and per mobile number.</div>
-          <div class="field-error" id="phoneError"></div>
 
           <label id="genderLabel">Gender</label>
           <div class="gender-opts" role="radiogroup" aria-labelledby="genderLabel">
@@ -458,11 +413,7 @@
             <label><input type="radio" name="gender" value="other" />Prefer not to say</label>
           </div>
           <div class="field-error" id="genderError"></div>
-
-          <label class="consent" for="consentInput">
-            <input type="checkbox" id="consentInput" />
-            <span>Yes, Oli Ohh can send me future coupons and offers by WhatsApp, SMS or email.<small>Optional. You can still spin without ticking this.</small></span>
-          </label>
+          <div class="hint">One spin per person.</div>
 
           <button class="btn" type="submit" id="registerBtn">Unlock my spin 🔓</button>
         </form>
@@ -511,38 +462,6 @@
         </div>
       </section>
 
-      <!-- PHONE ALREADY USED -->
-      <section id="screen-phone-taken" class="screen hidden">
-        <div class="center"><span class="spins-badge zero">🎟️ Spins Remaining: 0</span></div>
-        <div class="center" style="margin-top:14px"><h2>This number already spun</h2></div>
-        <p class="lead center">The mobile number <strong id="takenPhone"></strong> has already been used for a spin, so the wheel is locked.</p>
-        <div class="prize-box">
-          <div class="lbl">Prize on this number</div>
-          <div class="prize" id="takenPrize"></div>
-          <div class="lbl" style="margin-bottom:8px">Coupon</div>
-          <div class="coupon" id="takenCoupon"></div>
-          <div><span class="status-pill ok" id="takenStatus"></span></div>
-        </div>
-        <div class="alert info">For privacy, the full coupon is only shown on the account that spun. Sign in with that account, or visit the prize counter with this mobile number and staff will look it up.</div>
-        <button class="btn secondary" type="button" id="takenBackBtn">Entered the wrong number?</button>
-      </section>
-
-      <!-- DEVICE ALREADY USED -->
-      <section id="screen-device-used" class="screen hidden">
-        <div class="center"><span class="spins-badge zero">🎟️ Spins Remaining: 0</span></div>
-        <div class="center" style="margin-top:14px"><h2>You've already played! 🎡</h2></div>
-        <p class="lead center">A spin has already been used on this phone. It's one spin per person, so signing in with a different Google or email account won't unlock another one.</p>
-        <div class="prize-box" id="deviceBox">
-          <div class="lbl">Prize won on this phone</div>
-          <div class="prize" id="devicePrize"></div>
-          <div id="deviceCouponWrap">
-            <div class="lbl" style="margin-bottom:8px">Coupon</div>
-            <div class="coupon" id="deviceCoupon"></div>
-          </div>
-        </div>
-        <div class="alert info">To see the full coupon, sign in with the account that spun. Staff at the Oli Ohh stall can also find it by mobile number.</div>
-        <button class="btn secondary" type="button" id="deviceSwitchBtn">Sign in with the account that played</button>
-      </section>
     </div>
     <footer id="footerText">One spin per person · Prizes subject to availability<br /><a href="https://www.oliohh.in" target="_blank" rel="noopener">oliohh.in</a></footer>
   </main>
@@ -568,10 +487,6 @@
     // Neon Console → Postgres database → Data API → "API URL".
     // Looks like: https://ep-xxxx.apirest.<region>.aws.neon.tech/neondb/rest/v1
     const NEON_DATA_API_URL = 'https://ep-weathered-sun-bi16xmlh.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
-
-    // Sign-in methods shown on the login screen.
-    const ENABLE_GOOGLE_LOGIN = true;
-    const ENABLE_EMAIL_OTP_LOGIN = true;
 
     // Wheel animation length (ms). The result is saved the instant SPIN NOW is tapped.
     const SPIN_DURATION_MS = 4500;
@@ -610,13 +525,13 @@
     // =====================================================================
 
     const $ = (id) => document.getElementById(id);
-    const SCREENS = ['loading', 'fatal', 'login', 'register', 'wheel', 'result', 'phone-taken', 'device-used'];
+    const SCREENS = ['loading', 'fatal', 'register', 'wheel', 'result'];
     const LS_DRAFT = 'carnival_wheel_draft_v1';
     const LS_DEVICE = 'carnival_device_id';
     const LS_PLAYED = 'carnival_device_played_v1';
 
     // ---- Device marker: a random ID kept in this browser (localStorage + cookie),
-    // sent with every spin so a second account on the same phone is refused.
+    // sent with every spin: one spin per phone (no sign-in, no mobile number).
     function readCookie(name) {
       const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
       return m ? decodeURIComponent(m[1]) : '';
@@ -638,7 +553,7 @@
       document.cookie = `${LS_DEVICE}=${id}; max-age=31536000; path=/; SameSite=Lax` + (location.protocol === 'https:' ? '; Secure' : '');
       return id;
     })();
-    // Stall QR key (?k=...). Kept so it survives the sign-in steps.
+    // Stall QR key (?k=...). Kept so it survives a reload.
     const VENUE_KEY = (() => {
       let k = '';
       try { k = new URLSearchParams(location.search).get('k') || ''; } catch {}
@@ -650,13 +565,9 @@
     function rememberDevicePlayed(row) {
       try { localStorage.setItem(LS_PLAYED, JSON.stringify({ prize_id: row.prize_id, prize_label: row.prize_label, coupon_code: maskCoupon(row.coupon_code) })); } catch {}
     }
-    function devicePlayed() {
-      try { return JSON.parse(localStorage.getItem(LS_PLAYED) || 'null'); } catch { return null; }
-    }
 
     let client = null;
-    let currentUser = null;
-    let registration = null;   // { fullName, phone }
+    let registration = null;   // { fullName, gender }
     let spinInFlight = false;
 
     // ---------------------------------------------------------------- UI utils
@@ -705,7 +616,8 @@
       if (m.includes('TIMEOUT')) return 'The network is slow. Please check your connection and try again.';
       if (m.includes('FAILED TO FETCH') || m.includes('NETWORKERROR') || m.includes('LOAD FAILED')) return 'Network error. Please check your internet connection and try again.';
       if (m.includes('INVALID_PHONE')) return 'Please enter a valid 10-digit Indian mobile number.';
-      if (m.includes('INVALID_NAME')) return 'Please enter your full name (2–80 characters).';
+      if (m.includes('INVALID_NAME')) return 'Please enter your name (2–80 characters).';
+      if (m.includes('BUSY_TRY_AGAIN')) return 'Lots of people are spinning right now. Please wait a few seconds and tap again.';
       if (m.includes('NOT_SIGNED_IN') || m.includes('JWT')) return 'Your session expired. Please sign in again.';
       if (m.includes('EMAIL_ALREADY_PLAYED')) return 'This email has already played (dots or +tags in the same email count as the same inbox). One spin per person.';
       if (m.includes('DISPOSABLE_EMAIL')) return 'Temporary / throwaway email addresses can\'t play. Please sign in with your own email.';
@@ -754,15 +666,6 @@
       crypto.randomUUID = () => '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
     }
 
-    // Auth methods may resolve with {data, error} or throw, depending on adapter.
-    // A lost connection is retried; a slow reply is not (it may have gone through).
-    async function authCall(fn, opts = {}) {
-      return withRetry(async () => {
-        const res = await withTimeout(fn());
-        if (res && res.error) throw res.error;
-        return res && 'data' in res ? res.data : res;
-      }, { retryTimeouts: false, ...opts });
-    }
     async function rpc(name, params, opts) {
       return withRetry(async () => {
         const { data, error } = await withTimeout(client.rpc(name, params));
@@ -770,15 +673,6 @@
         return data;
       }, opts);
     }
-
-    // ---------------------------------------------------------------- phone
-    function normalizePhone(input) {
-      let d = String(input || '').replace(/\D/g, '');
-      if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
-      else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
-      return /^[6-9]\d{9}$/.test(d) ? d : null;
-    }
-    const prettyPhone = (p) => (p && p.length === 10 ? `+91 ${p.slice(0, 5)} ${p.slice(5)}` : p || '');
 
     // ---------------------------------------------------------------- wheel
     const wheel = (() => {
@@ -1044,7 +938,7 @@
       $('couponWrap').classList.toggle('hidden', !won);
       $('winActions').classList.toggle('hidden', !won);
       $('noWinWrap').classList.toggle('hidden', won);
-      $('challengeNote').textContent = CHALLENGE_NOTES[row.prize_id] || 'Show this screen or your WhatsApp message at the Oli Ohh stall. Staff can also find your coupon by your mobile number.';
+      $('challengeNote').textContent = CHALLENGE_NOTES[row.prize_id] || 'Show this screen or your WhatsApp message at the Oli Ohh stall. Staff can also find your prize by the coupon code.';
       document.querySelector('#screen-result .prize-box .lbl').textContent = won ? 'You won' : 'The wheel says';
       $('resultTitle').textContent = !won ? 'Ohh no!' : fresh ? '🎉 Lucky you!' : '👋 Welcome back!';
       $('resultPrize').textContent = row.prize_label;
@@ -1061,7 +955,7 @@
       meta.textContent = '';
       const strong = document.createElement('strong');
       strong.textContent = row.full_name;
-      meta.append(strong, ' · ' + prettyPhone(row.phone));
+      meta.append(strong);
       if (!fresh) meta.append(document.createElement('br'), 'You have already used your spin. Here is your prize.');
 
       const msg =
@@ -1072,33 +966,10 @@
         (/^off10/.test(row.prize_id)
           ? `Redeem it within one week on oliohh.in (19–26 Dec): enter this code at checkout for 10% off.`
           : `Show this message at the prize counter to claim your reward.`);
-      $('waBtn').href = `https://wa.me/91${row.phone}?text=${encodeURIComponent(msg)}`;
+      $('waBtn').href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
       $('copyBtn').onclick = () => copyText(row.coupon_code);
       show('result');
       if (fresh && won) { confetti(); navigator.vibrate?.([80, 60, 120]); }
-    }
-
-    function showPhoneTaken(info) {
-      $('takenPhone').textContent = prettyPhone(info.phone);
-      $('takenPrize').textContent = info.prize_label;
-      $('takenCoupon').textContent = info.coupon_code;
-      const st = $('takenStatus');
-      st.className = 'status-pill ' + (info.redeemed ? 'used' : 'ok');
-      st.textContent = info.redeemed ? 'Already redeemed' : 'Valid · Not yet redeemed';
-      show('phone-taken');
-    }
-
-    function showDeviceUsed(info) {
-      const seg = info && PRIZES.find((p) => p.id === info.prize_id);
-      const won = !(seg && seg.win === false);
-      $('deviceBox').classList.toggle('hidden', !info || !info.prize_label);
-      $('devicePrize').textContent = info?.prize_label || '';
-      $('deviceCoupon').textContent = info?.coupon_code || '';
-      $('deviceCouponWrap').classList.toggle('hidden', !won || !info?.coupon_code);
-      if (info && info.prize_label) {
-        try { localStorage.setItem(LS_PLAYED, JSON.stringify({ prize_id: info.prize_id, prize_label: info.prize_label, coupon_code: info.coupon_code })); } catch {}
-      }
-      show('device-used');
     }
 
     async function copyText(text) {
@@ -1117,15 +988,10 @@
     }
 
     // ---------------------------------------------------------------- data
-    const SPIN_COLUMNS = 'full_name,phone,prize_id,prize_label,coupon_code,redeemed,redeemed_at,created_at';
-
+    // What this phone already won ({status:'free'} if it has not spun yet).
     async function fetchMySpin() {
-      // RLS only returns the signed-in user's own row.
-      return withRetry(async () => {
-        const { data, error } = await withTimeout(client.from('carnival_spins').select(SPIN_COLUMNS).limit(1));
-        if (error) throw error;
-        return data && data.length ? data[0] : null;
-      });
+      const res = await rpc('carnival_device_spin', { p_device_id: DEVICE_ID });
+      return res && res.status === 'already_spun' ? res : null;
     }
 
     // ---------------------------------------------------------------- flows
@@ -1134,65 +1000,15 @@
     }
 
     function showRegister() {
-      const signedIn = !!currentUser;
       const draft = readDraft() || {};
-      const user = currentUser || {};
-      const nameGuess = draft.fullName || (user.name && !user.name.includes('@') ? user.name : '');
-      $('nameInput').value = nameGuess || '';
-      $('phoneInput').value = draft.phone || '';
-      if (!signedIn) return showLogin();
-      $('consentInput').checked = !!draft.consent;
+      $('nameInput').value = draft.fullName || '';
       for (const r of document.querySelectorAll('input[name="gender"]')) r.checked = r.value === draft.gender;
-      fieldError('genderError');
-      $('registerTitle').textContent = 'Almost there!';
-      fieldError('nameError'); fieldError('phoneError');
+      fieldError('nameError'); fieldError('genderError');
       show('register');
     }
 
-    async function afterLogin(user) {
-      currentUser = user;
-      $('resetNotice').classList.add('hidden');
-      $('userEmail').textContent = user.email || user.name || 'Signed in';
-      $('userChip').classList.remove('hidden');
-      setLoading('Checking your spin…');
-      try {
-        const existing = await fetchMySpin();
-        if (existing) return showResult(existing, { fresh: false });
-      } catch (err) {
-        return fatal('Could not check your spin status. ' + friendlyError(err));
-      }
-      // A different account already played on this phone: say so straight away.
-      // (The server enforces this too, using the device ID.)
-      const played = devicePlayed();
-      if (played) {
-        // Ask the server: staff may have deleted the customer who played here.
-        try {
-          const st = await rpc('carnival_device_status', { p_device_id: DEVICE_ID });
-          if (st.status === 'device_used') return showDeviceUsed(st);
-          try { localStorage.removeItem(LS_PLAYED); } catch {}
-        } catch (err) {
-          return showDeviceUsed(played);
-        }
-      }
-      showRegister();
-    }
-
-    // Saves name + mobile to the database for the signed-in account and opens
-    // the wheel, unless this account, this phone or this number already spun.
-    async function completeRegistration(fullName, phone, consent, gender) {
-      setLoading('Saving your details…');
-      let res;
-      try {
-        res = await rpc('carnival_register', { p_full_name: fullName, p_phone: phone, p_device_id: DEVICE_ID, p_marketing_consent: !!consent, p_gender: gender, p_venue_key: VENUE_KEY });
-      } catch (err) {
-        showRegister();
-        throw err;
-      }
-      if (res.status === 'already_spun') return showResult(res, { fresh: false });
-      if (res.status === 'device_used') return showDeviceUsed(res);
-      if (res.status === 'phone_taken') return showPhoneTaken(res);
-      registration = { fullName, phone };
-      try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, phone, consent: !!consent, gender })); } catch {}
+    function openWheel(fullName, gender) {
+      registration = { fullName, gender };
       $('spinName').textContent = fullName.split(' ')[0];
       $('spinError').classList.add('hidden');
       $('spinBtn').disabled = false;
@@ -1202,33 +1018,18 @@
       show('wheel');
     }
 
-    async function onRegister(e) {
+    function onRegister(e) {
       e.preventDefault();
-      const btn = $('registerBtn');
       const fullName = $('nameInput').value.replace(/\s+/g, ' ').trim();
-      const phone = normalizePhone($('phoneInput').value);
-      fieldError('nameError'); fieldError('phoneError');
+      fieldError('nameError'); fieldError('genderError');
       let ok = true;
-      if (fullName.length < 2 || fullName.length > 80 || !/[\p{L}]/u.test(fullName)) { fieldError('nameError', 'Please enter your full name.'); ok = false; }
-      if (!phone) { fieldError('phoneError', 'Enter a valid 10-digit mobile number (starts with 6, 7, 8 or 9).'); ok = false; }
+      if (fullName.length < 2 || fullName.length > 80 || !/[\p{L}]/u.test(fullName)) { fieldError('nameError', 'Please enter your name.'); ok = false; }
       const gender = document.querySelector('input[name="gender"]:checked')?.value || '';
-      fieldError('genderError');
       if (!gender) { fieldError('genderError', 'Please choose an option.'); ok = false; }
       if (!ok) return;
-
-      const consent = $('consentInput').checked;
-      try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, phone, consent, gender })); } catch {}
-      if (!currentUser) return showLogin();
-
-      setBusy(btn, true, 'Saving…');
-      try {
-        await completeRegistration(fullName, phone, consent, gender);
-      } catch (err) {
-        const msg = friendlyError(err);
-        if (msg.toLowerCase().includes('mobile')) fieldError('phoneError', msg); else toast(msg, 'error');
-      } finally {
-        setBusy(btn, false);
-      }
+      try { localStorage.setItem(LS_DRAFT, JSON.stringify({ fullName, gender })); } catch {}
+      $('resetNotice').classList.add('hidden');
+      openWheel(fullName, gender);
     }
 
     async function onSpin() {
@@ -1241,21 +1042,18 @@
       $('spinsBadge').classList.add('zero');
 
       // 1) Fire the save request at this exact moment (before any animation).
-      const request = rpc('carnival_claim_spin', { p_full_name: registration.fullName, p_phone: registration.phone, p_device_id: DEVICE_ID, p_venue_key: VENUE_KEY });
+      //    A slow reply is not retried (it may have gone through); we check instead.
+      const request = rpc('carnival_quick_spin', { p_full_name: registration.fullName, p_gender: registration.gender, p_device_id: DEVICE_ID, p_venue_key: VENUE_KEY }, { retryTimeouts: false });
       // 2) Start the wheel immediately; it free-spins until the server answers.
       wheel.kick();
 
       try {
         const res = await request;
-        if (res.status === 'phone_taken') {
+        if (res.status === 'already_spun') {
           wheel.abort();
           spinInFlight = false;
-          return showPhoneTaken(res);
-        }
-        if (res.status === 'device_used') {
-          wheel.abort();
-          spinInFlight = false;
-          return showDeviceUsed(res);
+          try { localStorage.removeItem(LS_DRAFT); } catch {}
+          return showResult(res, { fresh: false });
         }
         let idx = wheel.indexOf(res.prize_id);
         if (idx < 0) {
@@ -1284,88 +1082,11 @@
       }
     }
 
-    // ---- Email OTP
-    let otpEmail = '';
-    let resendTimer = 0;
-    function startResendCooldown() {
-      let left = 30;
-      const b = $('resendBtn');
-      b.disabled = true; b.textContent = `Resend code (${left}s)`;
-      clearInterval(resendTimer);
-      resendTimer = setInterval(() => {
-        left -= 1;
-        if (left <= 0) { clearInterval(resendTimer); b.disabled = false; b.textContent = 'Resend code'; }
-        else b.textContent = `Resend code (${left}s)`;
-      }, 1000);
-    }
-    async function sendOtp(email, btn) {
-      if (btn) setBusy(btn, true, 'Sending…'); else $('resendBtn').disabled = true;
-      try {
-        await authCall(() => client.auth.emailOtp.sendVerificationOtp({ email, type: 'sign-in' }));
-        otpEmail = email;
-        $('emailForm').classList.add('hidden');
-        $('otpForm').classList.remove('hidden');
-        $('otpHint').textContent = `We sent a code to ${email}. Check your inbox and spam folder.`;
-        $('otpInput').value = '';
-        $('otpInput').focus();
-        startResendCooldown();
-        toast('📧 Code sent!', 'success');
-      } catch (err) {
-        if (btn) fieldError('emailError', friendlyError(err));
-        else { fieldError('otpError', friendlyError(err)); $('resendBtn').disabled = false; }
-      } finally {
-        if (btn) setBusy(btn, false);
-      }
-    }
-    async function onEmailSubmit(e) {
-      e.preventDefault();
-      fieldError('emailError');
-      const email = $('emailInput').value.trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fieldError('emailError', 'Please enter a valid email address.');
-      await sendOtp(email, $('sendCodeBtn'));
-    }
-    async function onOtpSubmit(e) {
-      e.preventDefault();
-      fieldError('otpError');
-      const otp = $('otpInput').value.replace(/\D/g, '');
-      if (otp.length !== 6) return fieldError('otpError', 'Enter the 6-digit code from your email.');
-      const btn = $('verifyBtn');
-      setBusy(btn, true, 'Verifying…');
-      try {
-        await authCall(() => client.auth.signIn.emailOtp({ email: otpEmail, otp }));
-        const user = await getUser();
-        if (!user) throw new Error('Sign-in did not complete. Please try again.');
-        await afterLogin(user);
-      } catch (err) {
-        fieldError('otpError', friendlyError(err));
-      } finally {
-        setBusy(btn, false);
-      }
-    }
-
-    async function onGoogle() {
-      const btn = $('googleBtn');
-      setBusy(btn, true, 'Redirecting…');
-      try {
-        const callbackURL = window.location.origin + window.location.pathname;
-        await authCall(() => client.auth.signIn.social({ provider: 'google', callbackURL }));
-        // Browser navigates away to Google; nothing else to do here.
-      } catch (err) {
-        setBusy(btn, false);
-        toast(friendlyError(err), 'error');
-      }
-    }
-
-    async function getUser() {
-      const data = await authCall(() => client.auth.getSession());
-      return (data && (data.user || data.session?.user)) || null;
-    }
-
     // ------------------------------------------------ staff deleted this entry?
     // While a result / "already played" screen is open, check every few seconds
     // (and whenever the page comes back to the front). If the Oli Ohh team
     // deleted the entry from the dashboard, clear everything saved on this
-    // phone and show a fresh sign-up straight away.
+    // phone and show the details form again.
     const WATCH_MS = 5000;
     let watchBusy = false;
     // Stop checking 10 minutes after the screen was last touched (saves database
@@ -1376,72 +1097,35 @@
     async function checkStillPlayed() {
       if (watchBusy || spinInFlight || !client || document.hidden) return;
       if (Date.now() - watchActiveAt > 10 * 60 * 1000) return;
-      const scr = currentScreen;
-      if (scr !== 'result' && scr !== 'device-used' && scr !== 'phone-taken') return;
+      if (currentScreen !== 'result') return;
       watchBusy = true;
       try {
-        if (scr === 'result') {
-          const row = await fetchMySpin();
-          if (row) {
-            if (row.redeemed && !$('resultStatus').classList.contains('used')) {
-              $('resultStatus').className = 'status-pill used';
-              $('resultStatus').textContent = 'Already redeemed';
-            }
-            return;
+        const row = await fetchMySpin();
+        if (row) {
+          if (row.redeemed && !$('resultStatus').classList.contains('used')) {
+            $('resultStatus').className = 'status-pill used';
+            $('resultStatus').textContent = 'Already redeemed';
           }
-          if (currentScreen !== 'result') return;
-          return entryWasReset(true);
+          return;
         }
-        if (scr === 'device-used') {
-          const st = await rpc('carnival_device_status', { p_device_id: DEVICE_ID });
-          if (st.status === 'device_used' || currentScreen !== 'device-used') return;
-          return entryWasReset(false);
-        }
-        const ph = normalizePhone($('phoneInput').value);
-        if (!ph) return;
-        const r = await rpc('carnival_check_phone', { p_phone: ph });
-        if (!r.taken && currentScreen === 'phone-taken') { show('register'); toast('That number is free again. Tap Unlock my spin.', 'success'); }
+        if (currentScreen === 'result') entryWasReset();
       } catch (err) {
         console.warn('reset check failed', err);   // offline etc.: try again next time
       } finally { watchBusy = false; }
     }
-    async function entryWasReset(ownEntry) {
+    // Staff deleted this phone's entry from the dashboard: start fresh.
+    function entryWasReset() {
       try { localStorage.removeItem(LS_PLAYED); localStorage.removeItem(LS_DRAFT); } catch {}
       registration = null;
-      ['nameInput', 'phoneInput'].forEach((id) => { $(id).value = ''; });
+      $('nameInput').value = '';
       document.querySelectorAll('input[name="gender"]').forEach((r) => { r.checked = false; });
-      $('consentInput').checked = false;
-      if (ownEntry) {
-        // Their own entry was deleted: start again from step 1 (sign in).
-        if (currentUser) { try { await authCall(() => client.auth.signOut()); } catch {} currentUser = null; }
-        showLogin();
-        $('resetNotice').classList.remove('hidden');
-      } else {
-        // The entry that locked this phone was deleted: this account can sign up now.
-        showRegister();
-        toast('This phone was reset. Sign up to play.', 'success');
-      }
+      showRegister();
+      $('resetNotice').classList.remove('hidden');
     }
     setInterval(checkStillPlayed, WATCH_MS);
     document.addEventListener('visibilitychange', checkStillPlayed);
     window.addEventListener('focus', checkStillPlayed);
     window.addEventListener('pageshow', checkStillPlayed);
-
-    async function onSignOut() {
-      try { await authCall(() => client.auth.signOut()); } catch {}
-      try { localStorage.removeItem(LS_DRAFT); } catch {}
-      window.location.replace(window.location.origin + window.location.pathname);
-    }
-
-    function showLogin() {
-      $('userChip').classList.add('hidden');
-      $('googleBtn').classList.toggle('hidden', !ENABLE_GOOGLE_LOGIN);
-      $('otpDivider').classList.toggle('hidden', !(ENABLE_GOOGLE_LOGIN && ENABLE_EMAIL_OTP_LOGIN));
-      $('emailForm').classList.toggle('hidden', !ENABLE_EMAIL_OTP_LOGIN);
-      $('otpForm').classList.add('hidden');
-      $('loginWho').classList.add('hidden');
-      show('login');
-    }
 
     // ---------------------------------------------------------------- boot
     async function loadSdk() {
@@ -1476,45 +1160,29 @@
 
       try {
         const { createClient } = await loadSdk();
-        client = createClient({ auth: { url: NEON_AUTH_URL }, dataApi: { url: NEON_DATA_API_URL } });
+        // allowAnonymous: no sign-in. Players only type name + gender; the
+        // database allows one spin per phone (device ID).
+        client = createClient({ auth: { url: NEON_AUTH_URL, allowAnonymous: true }, dataApi: { url: NEON_DATA_API_URL } });
       } catch (err) {
         return fatal('Could not load the app. ' + friendlyError(err));
       }
 
+      setLoading('Checking your spin…');
       try {
-        // Also completes a Google sign-in redirect (neon_auth_session_verifier in the URL).
-        const user = await getUser();
-        if (user) return afterLogin(user);
+        const existing = await fetchMySpin();
+        if (existing) return showResult(existing, { fresh: false });
+        try { localStorage.removeItem(LS_PLAYED); } catch {}
       } catch (err) {
-        console.warn('getSession failed', err);
+        return fatal('Could not check your spin. ' + friendlyError(err));
       }
-      const played = devicePlayed();
-      if (played) return showDeviceUsed(played);
-      showLogin();
+      showRegister();
     }
 
     // ---------------------------------------------------------------- wire up
-    $('emailForm').addEventListener('submit', onEmailSubmit);
-    $('otpForm').addEventListener('submit', onOtpSubmit);
-    $('otpInput').addEventListener('input', (e) => {
-      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
-      if (e.target.value.length === 6) $('otpForm').requestSubmit();
-    });
-    $('resendBtn').addEventListener('click', () => { if (otpEmail) { fieldError('otpError'); sendOtp(otpEmail, null); } });
-    $('changeEmailBtn').addEventListener('click', () => { $('otpForm').classList.add('hidden'); $('emailForm').classList.remove('hidden'); $('emailInput').focus(); });
-    $('googleBtn').addEventListener('click', onGoogle);
     $('registerForm').addEventListener('submit', onRegister);
     $('registerForm').addEventListener('change', (e) => { if (e.target.name === 'gender') fieldError('genderError'); });
     $('nameInput').addEventListener('input', () => fieldError('nameError'));
-    $('phoneInput').addEventListener('input', () => fieldError('phoneError'));
-    $('phoneInput').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/[^\d+\s-]/g, ''); });
     $('spinBtn').addEventListener('click', onSpin);
-    $('signOutBtn').addEventListener('click', onSignOut);
-    $('takenBackBtn').addEventListener('click', () => { $('phoneInput').value = ''; show('register'); $('phoneInput').focus(); });
-    $('deviceSwitchBtn').addEventListener('click', async () => {
-      if (currentUser) { try { await authCall(() => client.auth.signOut()); } catch {} currentUser = null; }
-      showLogin();
-    });
     $('fatalRetry').addEventListener('click', () => window.location.reload());
     window.addEventListener('offline', () => toast('You are offline. Reconnect to continue.', 'error'));
     window.addEventListener('online', () => toast('Back online ✅', 'success'));
