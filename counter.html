@@ -558,7 +558,8 @@
       reel_packet: [['Red', 'free_red', 1], ['Pink', 'free_pink', 1]],
       pic_packet: [['Red', 'free_red', 1], ['Pink', 'free_pink', 1]],
       pushups_packet: [['2 Red', 'free_red', 2], ['2 Pink', 'free_pink', 2], ['1 Red + 1 Pink', ['free_red', 'free_pink'], 1]],
-      cap_prize: [['Add cap', 'cap', 1]],
+      // From 20 Dec the cap prize is 'Buy an Oli Ohh, get a free cap'. 'Cap only' is for earlier free-cap coupons.
+      cap_prize: [['Red pack + cap', ['pack_red', 'cap'], 1], ['Pink pack + cap', ['pack_pink', 'cap'], 1], ['Cap only', 'cap', 1]],
     };
     // Undo = mark unused again. Delete = remove the coupon and the player's spin
     // (same as Delete on the dashboard: the prize goes back into the limit and
