@@ -67,7 +67,8 @@
 
     /* ---------- billing ---------- */
     .bill-wrap { display: grid; grid-template-columns: 1fr; gap: 16px; padding-bottom: 210px; }
-    @media (min-width: 900px) { .bill-wrap { grid-template-columns: 1fr 340px; padding-bottom: 0; } }
+    @media (min-width: 700px) { .bill-wrap { grid-template-columns: 1fr 280px; padding-bottom: 0; } }
+    @media (min-width: 1100px) { .bill-wrap { grid-template-columns: 1fr 360px; } }
     .sec-title { font-family: var(--f-btn); font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--red); font-size: 14px; margin: 14px 0 8px; }
     .sec-title:first-child { margin-top: 0; }
     .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
@@ -89,9 +90,25 @@
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; background: var(--white); border-top: 3px solid var(--red);
       padding: 10px 14px max(12px, env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(0,0,0,.08);
     }
-    @media (min-width: 900px) { .cart { position: sticky; top: 130px; align-self: start; border: 2px solid var(--red); box-shadow: 6px 6px 0 var(--red); padding: 14px; } }
+    @media (min-width: 700px) { .cart { position: sticky; top: 120px; align-self: start; border: 2px solid var(--red); box-shadow: 6px 6px 0 var(--red); padding: 14px; max-height: calc(100vh - 136px); overflow: auto; } }
     .cart-lines { max-height: 22vh; overflow: auto; margin-bottom: 8px; }
-    @media (min-width: 900px) { .cart-lines { max-height: 45vh; } }
+    @media (min-width: 700px) { .cart-lines { max-height: 50vh; } }
+    /* Tablet: bigger tap tiles in a wide grid, report in two columns */
+    @media (min-width: 700px) {
+      main { padding-left: 18px; padding-right: 18px; }
+      .tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+      .tile { min-height: 104px; padding: 14px 12px 12px; }
+      .tile .nm { font-size: 16px; }
+      .tile .pr { font-size: 24px; }
+      .sec-title { font-size: 16px; margin: 18px 0 10px; }
+      .pay button { padding: 16px; font-size: 22px; }
+      .cart .btn { padding: 18px; font-size: 21px; }
+      .minus { width: 36px; height: 36px; }
+      .cline { font-size: 15px; }
+      .report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+      .report-grid .panel { margin-bottom: 0; }
+      .report-grid .col { display: grid; gap: 14px; }
+    }
     .cline { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px dashed var(--beige); font-size: 14px; }
     .cline .l { flex: 1; }
     .cline .a { font-weight: 600; min-width: 56px; text-align: right; }
@@ -128,6 +145,7 @@
     .rep-bar .input { width: auto; padding: 8px 10px; font-size: 15px; }
     .mini { padding: 9px 12px; border: 2px solid var(--red); background: var(--white); color: var(--red); font-family: var(--f-btn); font-weight: 700; letter-spacing: 1px; text-transform: uppercase; font-size: 14px; }
     .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 16px; }
+    @media (min-width: 700px) { .stats { grid-template-columns: repeat(4, 1fr); } }
     .stat { background: var(--white); border: 2px solid var(--beige); padding: 12px; }
     .stat b { display: block; font-family: var(--f-btn); font-size: 30px; color: var(--red); line-height: 1.1; }
     .stat span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
@@ -235,6 +253,7 @@
         <div class="stat"><b id="stUpi">₹0</b><span id="stUpiN">UPI</span></div>
         <div class="stat"><b id="stBills">0</b><span id="stBillsN">Bills</span></div>
       </div>
+      <div class="report-grid"><div class="col">
       <div class="panel">
         <h3>Stock</h3>
         <table>
@@ -255,10 +274,12 @@
         <h3>Coupons redeemed</h3>
         <table><tbody id="couponsBody"></tbody></table>
       </div>
+      </div><div class="col">
       <div class="panel">
         <h3>Bills</h3>
         <div id="billsList"></div>
       </div>
+      </div></div>
     </section>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
