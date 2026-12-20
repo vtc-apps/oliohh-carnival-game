@@ -138,6 +138,14 @@
     .add-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .add-row button { flex: 1 1 120px; padding: 12px; border: 2px solid var(--ink); background: var(--white); font-family: var(--f-btn); font-weight: 700; font-size: 17px; letter-spacing: 1px; }
     .recent { margin-top: 22px; }
+    .used-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px dashed var(--beige); font-size: 14px; flex-wrap: wrap; }
+    .used-row .w { flex: 1 1 180px; }
+    .used-tag { display: inline-block; background: var(--ink); color: var(--cream); font-size: 11px; font-weight: 700; letter-spacing: 1px; padding: 2px 6px; margin-right: 6px; }
+    .act-row { display: flex; gap: 6px; }
+    .act-btn { background: var(--white); border: 1px solid var(--beige); color: var(--ink); font-size: 13px; font-weight: 600; padding: 7px 10px; white-space: nowrap; }
+    .act-btn.danger { color: var(--red); border-color: var(--red); }
+    .act-btn.armed { background: var(--red); color: var(--white); border-color: var(--red); }
+    .act-btn:disabled { opacity: .5; }
     .recent li { list-style: none; display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--beige); font-size: 14px; }
 
     /* ---------- day end ---------- */
@@ -232,9 +240,9 @@
           <button class="btn" type="submit" id="redeemBtn">Redeem</button>
         </form>
         <div id="redeemResult"></div>
-        <div class="recent hidden" id="recentWrap">
-          <div class="sec-title">Redeemed on this phone</div>
-          <ul id="recentList"></ul>
+        <div class="recent" id="recentWrap">
+          <div class="sec-title">Used coupons today <button class="clear-btn" type="button" id="usedRefresh">Refresh</button></div>
+          <div id="usedList" class="hint">Loading…</div>
         </div>
       </div>
     </section>
@@ -404,7 +412,7 @@
       for (const s of SCREENS) $('screen-' + s).classList.add('hidden');
       $('tabs').classList.remove('hidden');
       $('chip').textContent = user || ''; $('chip').classList.remove('hidden'); $('signOutBtn').classList.remove('hidden');
-      renderTiles(); renderCart(); renderRecent();
+      renderTiles(); renderCart();
       switchTab(tab);
     }
     async function loadItems() {
@@ -444,7 +452,7 @@
       tab = name;
       for (const t of TABS) $('tab-' + t).classList.toggle('hidden', t !== name);
       document.querySelectorAll('nav.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
-      if (name === 'redeem') setTimeout(() => $('codeInput').focus(), 50);
+      if (name === 'redeem') { setTimeout(() => $('codeInput').focus(), 50); loadUsed(); }
       if (name === 'report') loadReport();
     }
     document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
@@ -552,14 +560,59 @@
       pushups_packet: [['2 Red', 'free_red', 2], ['2 Pink', 'free_pink', 2], ['1 Red + 1 Pink', ['free_red', 'free_pink'], 1]],
       cap_prize: [['Add cap', 'cap', 1]],
     };
-    const RECENT_KEY = 'carnival_counter_recent_v1';
-    function recent() { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; } }
-    function renderRecent() {
-      const list = recent();
-      $('recentWrap').classList.toggle('hidden', !list.length);
-      const ul = $('recentList'); ul.textContent = '';
-      for (const r of list) { const li = el('li'); li.append(el('span', '', `${r.code} · ${r.prize}`), el('span', 'hint', timeOnly(r.at))); ul.append(li); }
+    // Undo = mark unused again. Delete = remove the coupon and the player's spin
+    // (same as Delete on the dashboard: the prize goes back into the limit and
+    // that phone can spin again). Both need a second tap to confirm.
+    function couponActions(code, { canUndo = true } = {}) {
+      const row = el('div', 'act-row');
+      const mk = (label, cls, confirmText, run) => {
+        const b = el('button', 'act-btn ' + cls, label); b.type = 'button';
+        b.addEventListener('click', async () => {
+          if (!b.classList.contains('armed')) {
+            b.classList.add('armed'); b.textContent = confirmText;
+            setTimeout(() => { if (b.isConnected && b.classList.contains('armed')) { b.classList.remove('armed'); b.textContent = label; } }, 4000);
+            return;
+          }
+          b.disabled = true;
+          try { await run(); } catch (err) { toast(friendly(err), 'bad'); b.disabled = false; }
+        });
+        return b;
+      };
+      if (canUndo) row.append(mk('Undo', '', 'Tap to mark unused', async () => {
+        const res = await rpc('carnival_pos_unredeem', { p_token: token, p_code: code }, { retryTimeouts: false });
+        if (expired(res.status)) return;
+        toast(res.status === 'unredeemed' ? `${code} is unused again` : 'Not found (already unused?)', res.status === 'unredeemed' ? 'ok' : 'bad');
+        $('redeemResult').textContent = ''; report = null; loadUsed();
+      }));
+      row.append(mk('Delete', 'danger', 'Tap to delete', async () => {
+        const res = await rpc('carnival_admin_delete_player', { p_token: token, p_phone: code }, { retryTimeouts: false });
+        if (expired(res.status)) return;
+        toast(res.status === 'deleted' ? `${code} deleted` : 'Coupon not found', res.status === 'deleted' ? 'ok' : 'bad');
+        $('redeemResult').textContent = ''; report = null; loadUsed();
+      }));
+      return row;
     }
+    let usedLoading = false;
+    async function loadUsed() {
+      if (usedLoading || !token) return;
+      usedLoading = true;
+      try {
+        const res = await rpc('carnival_pos_redeemed_list', { p_token: token, p_day: istToday() });
+        if (expired(res.status)) return;
+        const box = $('usedList'); box.textContent = ''; box.className = '';
+        if (!res.coupons.length) { box.className = 'hint'; box.textContent = 'No coupons used yet today.'; }
+        for (const c of res.coupons) {
+          const row = el('div', 'used-row');
+          const w = el('div', 'w');
+          const top = el('div'); top.append(el('span', 'used-tag', 'USED'), el('b', '', c.coupon_code));
+          w.append(top, el('div', 'hint', `${c.prize_label || c.prize_id}${c.full_name ? ' · ' + c.full_name : ''} · ${timeOnly(c.redeemed_at)}`));
+          row.append(w, couponActions(c.coupon_code));
+          box.append(row);
+        }
+      } catch (err) { $('usedList').textContent = friendly(err); }
+      finally { usedLoading = false; }
+    }
+    $('usedRefresh').addEventListener('click', loadUsed);
     function showResult(kind, title, spin, extra) {
       const box = $('redeemResult');
       box.textContent = '';
@@ -571,6 +624,7 @@
         if (who) r.append(el('div', 'meta', who));
       }
       if (extra) r.append(el('div', 'meta', extra));
+      if (spin && (kind === 'ok' || spin.redeemed_at)) { const a = couponActions(spin.coupon_code); a.style.marginTop = '10px'; r.append(a); }
       if (kind === 'ok' && spin && PRIZE_ADD[spin.prize_id]) {
         r.append(el('div', 'meta', 'Add it to a bill so stock is counted:'));
         const row = el('div', 'add-row');
@@ -600,10 +654,8 @@
         if (expired(res.status)) return;
         if (res.status === 'redeemed') {
           const extra = /^off10/.test(res.spin.prize_id) ? 'This is a 10% off code for oliohh.in, not for the stall.' : '';
-          showResult('ok', 'Redeemed ✓', res.spin, extra);
-          const list = recent(); list.unshift({ code: res.spin.coupon_code, prize: res.spin.prize_label, at: res.spin.redeemed_at });
-          try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 15))); } catch {}
-          renderRecent();
+          showResult('ok', 'Redeemed ✓ · now marked USED', res.spin, extra);
+          loadUsed();
           $('codeInput').value = '';
           report = null;
         } else if (res.status === 'already_redeemed') {
