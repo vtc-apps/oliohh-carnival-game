@@ -560,6 +560,8 @@
       pushups_packet: [['2 Red', 'free_red', 2], ['2 Pink', 'free_pink', 2], ['1 Red + 1 Pink', ['free_red', 'free_pink'], 1]],
       // From 20 Dec the cap prize is 'Buy an Oli Ohh, get a free cap'. 'Cap only' is for earlier free-cap coupons.
       cap_prize: [['Red pack + cap', ['pack_red', 'cap'], 1], ['Pink pack + cap', ['pack_pink', 'cap'], 1], ['Cap only', 'cap', 1]],
+      off10_code: [['Red pack', 'off10_red', 1], ['Pink pack', 'off10_pink', 1]],
+      off10_online: [['Red pack', 'off10_red', 1], ['Pink pack', 'off10_pink', 1]],
     };
     // Undo = mark unused again. Delete = remove the coupon and the player's spin
     // (same as Delete on the dashboard: the prize goes back into the limit and
@@ -654,7 +656,7 @@
         const res = await rpc('carnival_pos_redeem', { p_token: token, p_code: code }, { retryTimeouts: false });
         if (expired(res.status)) return;
         if (res.status === 'redeemed') {
-          const extra = /^off10/.test(res.spin.prize_id) ? 'This is a 10% off code for oliohh.in, not for the stall.' : '';
+          const extra = '';
           showResult('ok', 'Redeemed ✓ · now marked USED', res.spin, extra);
           loadUsed();
           $('codeInput').value = '';
