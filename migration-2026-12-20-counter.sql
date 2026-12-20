@@ -91,6 +91,8 @@ INSERT INTO public.carnival_pos_items (id, section, label, price, red_packs, pin
   ('b5g5_pink',  'offers', 'Buy 5 Get 5 · Pink',    495, 0, 10, 0, 0, 0, 45),
   ('free_red',   'free',   'Free pack · Red',         0, 1, 0, 0, 0, 0, 50),
   ('free_pink',  'free',   'Free pack · Pink',        0, 0, 1, 0, 0, 0, 51),
+  ('off10_red',  'offers', '10% off · Red pack',     80, 1, 0, 0, 0, 0, 46),
+  ('off10_pink', 'offers', '10% off · Pink pack',    89, 0, 1, 0, 0, 0, 47),
   ('cap',        'free',   'Oli Ohh cap',             0, 0, 0, 0, 0, 1, 52)
 ON CONFLICT (id) DO NOTHING;
 
