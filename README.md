@@ -4,6 +4,7 @@ Spin-the-wheel prize game for the Oliohh Carnival. It is a static site on GitHub
 
 - `index.html`: visitor app. Sign in, register name and mobile number, spin once, then save the coupon on WhatsApp.
 - `redeem.html`: prize-counter page for staff. Staff sign in and enter the PIN to look up and redeem coupons.
+- `counter.html`: stall counter for staff (same login as the dashboard). Billing (one tap per item, Cash or UPI, Save), coupon redeem, and a day-end report with cash/UPI totals, items sold and stock left. Prices and items are in the `carnival_pos_items` table (`migration-2026-12-20-counter.sql`).
 - `schema.sql`: database setup (already applied to the Neon project `oliohh-carnival-game`).
 - `SETUP.md`: deployment checklist and security notes.
 

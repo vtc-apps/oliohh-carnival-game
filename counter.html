@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
+  <meta name="theme-color" content="#a42325" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Oli Ohh Counter · Billing &amp; Redeem</title>
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Caprasimo&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --cream: #f7f5e3; --cream-2: #fff6e1; --beige: #e8d5c7;
+      --red: #a42325; --red-dark: #780406; --pink: #d9527b; --pink-soft: #fbe3ea;
+      --ink: #1a0a0a; --muted: #7a5a52; --white: #fff;
+      --success: #2f7d4f; --success-soft: #e3f3e8; --gold: #e3a72f;
+      --f-head: "Caprasimo", Georgia, serif;
+      --f-btn: "Barlow Condensed", "Arial Narrow", sans-serif;
+      --f-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { min-height: 100%; }
+    body { font-family: var(--f-body); background: var(--cream); color: var(--ink); -webkit-font-smoothing: antialiased; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    .hidden { display: none !important; }
+
+    header.bar {
+      position: sticky; top: 0; z-index: 20; background: var(--red); color: var(--cream);
+      padding: max(10px, env(safe-area-inset-top)) 14px 0;
+    }
+    .bar-top { display: flex; align-items: center; gap: 10px; max-width: 1100px; margin: 0 auto; }
+    .bar-top h1 { font-family: var(--f-head); font-weight: 400; font-size: 22px; line-height: 1; flex: 1; }
+    .bar-top h1 small { font-family: var(--f-btn); font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; opacity: .85; margin-left: 6px; }
+    .chip { font-size: 12px; opacity: .9; }
+    .link-light { background: none; border: 1px solid rgba(247,245,227,.5); color: var(--cream); padding: 5px 10px; font-size: 12px; font-family: var(--f-btn); letter-spacing: 1px; text-transform: uppercase; }
+    nav.tabs { display: flex; max-width: 1100px; margin: 10px auto 0; }
+    nav.tabs button {
+      flex: 1; background: none; border: 0; padding: 11px 6px 12px; color: rgba(247,245,227,.75);
+      font-family: var(--f-btn); font-weight: 700; font-size: 17px; letter-spacing: 1.5px; text-transform: uppercase;
+      border-bottom: 4px solid transparent;
+    }
+    nav.tabs button.on { color: var(--cream); border-bottom-color: var(--cream); }
+
+    main { max-width: 1100px; margin: 0 auto; padding: 14px 14px max(24px, env(safe-area-inset-bottom)); }
+    .center { min-height: 70vh; display: grid; place-items: center; text-align: center; }
+    .card { background: var(--white); border: 2px solid var(--red); box-shadow: 6px 6px 0 var(--red); padding: 20px; }
+    .login { max-width: 380px; width: 100%; text-align: left; }
+    .login h2 { font-family: var(--f-head); font-weight: 400; color: var(--red); font-size: 26px; margin-bottom: 4px; }
+    label { display: block; font-weight: 600; font-size: 13px; margin: 12px 0 5px; }
+    .input { width: 100%; font: inherit; font-size: 16px; padding: 12px; border: 2px solid var(--beige); background: var(--cream-2); outline: none; }
+    .input:focus { border-color: var(--red); }
+    .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 14px; padding: 14px; border: 0; background: var(--red); color: var(--cream);
+      font-family: var(--f-btn); font-weight: 700; font-size: 19px; letter-spacing: 1.5px; text-transform: uppercase; }
+    .btn:disabled { opacity: .55; cursor: default; }
+    .btn.green { background: var(--success); }
+    .err { color: var(--red); font-size: 13px; font-weight: 600; min-height: 18px; margin-top: 8px; }
+    .hint { color: var(--muted); font-size: 12px; }
+    .spinner { width: 18px; height: 18px; border: 3px solid rgba(255,255,255,.4); border-top-color: currentColor; border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; }
+    .spinner.dark { border-color: rgba(164,35,37,.25); border-top-color: var(--red); width: 30px; height: 30px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ---------- billing ---------- */
+    .bill-wrap { display: grid; grid-template-columns: 1fr; gap: 16px; padding-bottom: 210px; }
+    @media (min-width: 900px) { .bill-wrap { grid-template-columns: 1fr 340px; padding-bottom: 0; } }
+    .sec-title { font-family: var(--f-btn); font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--red); font-size: 14px; margin: 14px 0 8px; }
+    .sec-title:first-child { margin-top: 0; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+    .tile {
+      position: relative; text-align: left; background: var(--white); border: 2px solid var(--beige); padding: 12px 10px 10px; min-height: 78px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 6px; touch-action: manipulation; user-select: none;
+      border-left-width: 7px;
+    }
+    .tile.red { border-left-color: var(--red); }
+    .tile.pink { border-left-color: var(--pink); }
+    .tile.mix { border-left-color: var(--gold); }
+    .tile:active { transform: scale(.97); }
+    .tile.in { border-color: var(--red); background: #fff8f3; }
+    .tile .nm { font-weight: 600; font-size: 14px; line-height: 1.25; }
+    .tile .pr { font-family: var(--f-btn); font-weight: 700; font-size: 19px; color: var(--red); }
+    .tile .qty { position: absolute; top: -8px; right: -6px; background: var(--red); color: var(--cream); min-width: 26px; height: 26px; border-radius: 13px; display: grid; place-items: center; font-weight: 700; font-size: 14px; padding: 0 6px; }
+
+    .cart {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; background: var(--white); border-top: 3px solid var(--red);
+      padding: 10px 14px max(12px, env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(0,0,0,.08);
+    }
+    @media (min-width: 900px) { .cart { position: sticky; top: 130px; align-self: start; border: 2px solid var(--red); box-shadow: 6px 6px 0 var(--red); padding: 14px; } }
+    .cart-lines { max-height: 22vh; overflow: auto; margin-bottom: 8px; }
+    @media (min-width: 900px) { .cart-lines { max-height: 45vh; } }
+    .cline { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px dashed var(--beige); font-size: 14px; }
+    .cline .l { flex: 1; }
+    .cline .a { font-weight: 600; min-width: 56px; text-align: right; }
+    .minus { width: 30px; height: 30px; border: 2px solid var(--beige); background: var(--cream-2); font-weight: 700; font-size: 16px; line-height: 1; }
+    .cart-empty { color: var(--muted); font-size: 14px; padding: 4px 0 8px; }
+    .coupon-tag { display: inline-flex; align-items: center; gap: 6px; background: var(--success-soft); color: var(--success); font-weight: 600; font-size: 12px; padding: 4px 8px; margin-bottom: 8px; }
+    .coupon-tag button { background: none; border: 0; color: var(--success); font-weight: 700; }
+    .cart-total { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--f-btn); font-weight: 700; font-size: 26px; }
+    .cart-total small { font-size: 14px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+    .pay { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .pay button { padding: 12px; border: 2px solid var(--beige); background: var(--cream-2); font-family: var(--f-btn); font-weight: 700; font-size: 19px; letter-spacing: 1.5px; }
+    .pay button.on { background: var(--ink); border-color: var(--ink); color: var(--cream); }
+    .cart .btn { margin-top: 8px; }
+    .clear-btn { background: none; border: 0; color: var(--muted); font-size: 12px; text-decoration: underline; margin-left: 10px; text-transform: none; letter-spacing: 0; font-family: var(--f-body); }
+
+    /* ---------- redeem ---------- */
+    .narrow { max-width: 520px; margin: 0 auto; }
+    .code-row { display: flex; gap: 8px; }
+    .code-row .input { font-family: var(--f-btn); font-weight: 700; font-size: 26px; letter-spacing: 3px; text-transform: uppercase; text-align: center; }
+    .result { margin-top: 16px; padding: 16px; border: 2px solid; }
+    .result.ok { border-color: var(--success); background: var(--success-soft); }
+    .result.bad { border-color: var(--red); background: #fdeceb; }
+    .result.warn { border-color: var(--gold); background: #fff4dc; }
+    .result h3 { font-family: var(--f-head); font-weight: 400; font-size: 24px; margin-bottom: 6px; }
+    .result .prize { font-weight: 700; font-size: 18px; }
+    .result .meta { font-size: 13px; color: var(--muted); margin-top: 4px; }
+    .add-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .add-row button { flex: 1 1 120px; padding: 12px; border: 2px solid var(--ink); background: var(--white); font-family: var(--f-btn); font-weight: 700; font-size: 17px; letter-spacing: 1px; }
+    .recent { margin-top: 22px; }
+    .recent li { list-style: none; display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--beige); font-size: 14px; }
+
+    /* ---------- day end ---------- */
+    .rep-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .rep-bar .input { width: auto; padding: 8px 10px; font-size: 15px; }
+    .mini { padding: 9px 12px; border: 2px solid var(--red); background: var(--white); color: var(--red); font-family: var(--f-btn); font-weight: 700; letter-spacing: 1px; text-transform: uppercase; font-size: 14px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 16px; }
+    .stat { background: var(--white); border: 2px solid var(--beige); padding: 12px; }
+    .stat b { display: block; font-family: var(--f-btn); font-size: 30px; color: var(--red); line-height: 1.1; }
+    .stat span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+    .stat.big { border-color: var(--red); }
+    .panel { background: var(--white); border: 2px solid var(--beige); padding: 14px; margin-bottom: 14px; }
+    .panel h3 { font-family: var(--f-btn); font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--red); font-size: 16px; margin-bottom: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--beige); }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+    td.n, th.n { text-align: right; }
+    td .input { padding: 6px 8px; font-size: 15px; width: 90px; text-align: right; }
+    .left-low { color: var(--red); font-weight: 700; }
+    .bill { padding: 8px 0; border-bottom: 1px dashed var(--beige); font-size: 14px; display: flex; gap: 10px; align-items: flex-start; }
+    .bill .w { flex: 1; }
+    .bill .t { font-weight: 700; white-space: nowrap; }
+    .bill.void { opacity: .45; text-decoration: line-through; }
+    .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 6px; text-transform: uppercase; letter-spacing: .5px; margin-right: 4px; }
+    .tag.cash { background: #e7efe0; color: #3d6b1f; } .tag.upi { background: #e3ecfa; color: #24508f; } .tag.free { background: var(--pink-soft); color: #a3324f; }
+    .void-btn { background: none; border: 1px solid var(--beige); color: var(--muted); font-size: 12px; padding: 4px 8px; white-space: nowrap; }
+    .void-btn.armed { border-color: var(--red); color: var(--white); background: var(--red); }
+
+    .toast { position: fixed; left: 50%; top: 18px; transform: translate(-50%, -150%); background: var(--ink); color: var(--cream); padding: 12px 18px; font-weight: 600; z-index: 50; transition: transform .25s; max-width: 92vw; text-align: center; }
+    .toast.show { transform: translate(-50%, 0); }
+    .toast.ok { background: var(--success); } .toast.bad { background: var(--red); }
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <div class="bar-top">
+      <h1>Oli Ohh <small>Counter</small></h1>
+      <span class="chip hidden" id="chip"></span>
+      <button class="link-light hidden" id="signOutBtn" type="button">Sign out</button>
+    </div>
+    <nav class="tabs hidden" id="tabs">
+      <button type="button" data-tab="bill" class="on">Billing</button>
+      <button type="button" data-tab="redeem">Redeem</button>
+      <button type="button" data-tab="report">Day end</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="screen-loading" class="center"><div><span class="spinner dark"></span><p class="hint" id="loadingText" style="margin-top:12px">Loading…</p></div></section>
+    <section id="screen-fatal" class="center hidden"><div class="card"><p id="fatalText"></p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></section>
+
+    <section id="screen-login" class="center hidden">
+      <form class="card login" id="loginForm" novalidate autocomplete="on">
+        <h2>Staff login</h2>
+        <p class="hint">Same username and password as the staff dashboard.</p>
+        <label for="userInput">Username</label>
+        <input class="input" id="userInput" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" />
+        <label for="passInput">Password</label>
+        <input class="input" id="passInput" name="password" type="password" autocomplete="current-password" />
+        <div class="err" id="loginError"></div>
+        <button class="btn" type="submit" id="loginBtn">Log in</button>
+      </form>
+    </section>
+
+    <!-- BILLING -->
+    <section id="tab-bill" class="hidden">
+      <div class="bill-wrap">
+        <div id="tileArea"></div>
+        <aside class="cart" id="cart">
+          <div id="couponTag" class="coupon-tag hidden"><span id="couponTagText"></span><button type="button" id="couponTagX" aria-label="Remove coupon">×</button></div>
+          <div class="cart-lines" id="cartLines"></div>
+          <div class="cart-total"><small>Total <button class="clear-btn hidden" type="button" id="clearCartBtn">Clear bill</button></small><span id="cartTotal">₹0</span></div>
+          <div class="pay" id="payRow">
+            <button type="button" data-pay="cash">CASH</button>
+            <button type="button" data-pay="upi">UPI</button>
+          </div>
+          <button class="btn green" type="button" id="saveBtn" disabled>Save</button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- REDEEM -->
+    <section id="tab-redeem" class="hidden">
+      <div class="narrow">
+        <form id="redeemForm" class="card" novalidate>
+          <label for="codeInput" style="margin-top:0">Coupon code</label>
+          <div class="code-row">
+            <input class="input" id="codeInput" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" maxlength="20" />
+          </div>
+          <p class="hint" style="margin-top:6px">Type the 5 letters after CARNIVAL-. It is marked redeemed straight away and can't be used again.</p>
+          <button class="btn" type="submit" id="redeemBtn">Redeem</button>
+        </form>
+        <div id="redeemResult"></div>
+        <div class="recent hidden" id="recentWrap">
+          <div class="sec-title">Redeemed on this phone</div>
+          <ul id="recentList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- DAY END -->
+    <section id="tab-report" class="hidden">
+      <div class="rep-bar">
+        <input class="input" type="date" id="repDay" />
+        <button class="mini" type="button" id="repRefresh">↻ Refresh</button>
+        <button class="mini" type="button" id="repCsv">⬇ CSV</button>
+        <span class="hint" id="repUpdated"></span>
+      </div>
+      <div class="stats">
+        <div class="stat big"><b id="stTotal">₹0</b><span>Total sales</span></div>
+        <div class="stat"><b id="stCash">₹0</b><span id="stCashN">Cash</span></div>
+        <div class="stat"><b id="stUpi">₹0</b><span id="stUpiN">UPI</span></div>
+        <div class="stat"><b id="stBills">0</b><span id="stBillsN">Bills</span></div>
+      </div>
+      <div class="panel">
+        <h3>Stock</h3>
+        <table>
+          <thead><tr><th>Item</th><th class="n">Opening</th><th class="n">Used</th><th class="n">Left</th></tr></thead>
+          <tbody id="stockBody"></tbody>
+        </table>
+        <button class="mini" type="button" id="saveStockBtn" style="margin-top:10px">Save opening stock</button>
+        <p class="hint" style="margin-top:6px">Type what you started the day with. Used = everything billed today, including free coupon packs and combos.</p>
+      </div>
+      <div class="panel">
+        <h3>Items sold</h3>
+        <table>
+          <thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Amount</th></tr></thead>
+          <tbody id="itemsBody"></tbody>
+        </table>
+      </div>
+      <div class="panel">
+        <h3>Coupons redeemed</h3>
+        <table><tbody id="couponsBody"></tbody></table>
+      </div>
+      <div class="panel">
+        <h3>Bills</h3>
+        <div id="billsList"></div>
+      </div>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    // =====================================================================
+    //  CONFIGURATION (same Neon project as index.html / dashboard.html)
+    // =====================================================================
+    const NEON_AUTH_URL = 'https://ep-weathered-sun-bi16xmlh.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
+    const NEON_DATA_API_URL = 'https://ep-weathered-sun-bi16xmlh.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
+    const NEON_SDK_URLS = [
+      './vendor/neon-js-0.10.2.mjs',
+      'https://esm.sh/@neon/neon-js@0.10.2',
+      'https://cdn.jsdelivr.net/npm/@neon/neon-js@0.10.2/+esm',
+    ];
+    const NETWORK_TIMEOUT_MS = 15000;
+    // Shared with dashboard.html, so logging in on one page logs in the other.
+    const SS_TOKEN = 'carnival_admin_session_v1';
+    // Prices, labels and stock use live in the carnival_pos_items table.
+    // =====================================================================
+
+    const $ = (id) => document.getElementById(id);
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const rs = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
+    const timeOnly = (ts) => (ts ? new Date(ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '');
+    const SCREENS = ['loading', 'fatal', 'login'];
+    const TABS = ['bill', 'redeem', 'report'];
+    let client = null, token = null, user = null;
+    let items = [], itemById = {};
+    let cart = new Map();      // item id -> qty, in tap order
+    let pay = null;            // 'cash' | 'upi'
+    let cartCoupon = null;     // coupon code linked to this bill
+    let tab = 'bill';
+    let report = null;
+
+    function showScreen(name) {
+      for (const s of SCREENS) $('screen-' + s).classList.toggle('hidden', s !== name);
+      for (const t of TABS) $('tab-' + t).classList.add('hidden');
+      $('tabs').classList.add('hidden');
+    }
+    function fatal(m) { $('fatalText').textContent = m; showScreen('fatal'); }
+    let tt;
+    function toast(m, type = '') { const t = $('toast'); t.textContent = m; t.className = 'toast show ' + type; clearTimeout(tt); tt = setTimeout(() => (t.className = 'toast ' + type), 2600); }
+    function setBusy(btn, busy, txt) {
+      if (busy) { btn.dataset.label = btn.dataset.label || btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>' + (txt ? `<span>${txt}</span>` : ''); }
+      else { btn.disabled = false; if (btn.dataset.label) btn.innerHTML = btn.dataset.label; delete btn.dataset.label; }
+    }
+
+    // ---- network: retry brief drops (same approach as the other pages)
+    function withTimeout(p, ms = NETWORK_TIMEOUT_MS) {
+      let t; return Promise.race([p, new Promise((_, r) => { t = setTimeout(() => r(new Error('TIMEOUT')), ms); })]).finally(() => clearTimeout(t));
+    }
+    function isNetErr(err, withTimeouts = true) {
+      const m = String((err && (err.message || err.code)) || err || '').toUpperCase();
+      return m.includes('FAILED TO FETCH') || m.includes('NETWORKERROR') || m.includes('NETWORK ERROR') || m.includes('LOAD FAILED') ||
+        m.includes('NETWORK REQUEST FAILED') || m.includes('ERR_NETWORK') || m.includes('IMPORTING A MODULE SCRIPT FAILED') ||
+        m.includes('DYNAMICALLY IMPORTED MODULE') || (withTimeouts && m.includes('TIMEOUT'));
+    }
+    function friendly(err) {
+      const raw = (err && (err.message || err.code || String(err))) || 'Unknown error';
+      const m = raw.toUpperCase();
+      if (m.includes('TIMEOUT')) return 'Network is slow. Check the connection and try again.';
+      if (isNetErr(err)) return 'Network error. Check the internet connection and try again.';
+      if (m.includes('SCHEMA CACHE')) return 'The database was just updated. Wait a minute and try again.';
+      return raw;
+    }
+    function waitOnline(ms = 30000) {
+      if (navigator.onLine !== false) return Promise.resolve();
+      return new Promise((res) => { const done = () => { clearTimeout(t); window.removeEventListener('online', done); res(); }; const t = setTimeout(done, ms); window.addEventListener('online', done); });
+    }
+    async function withRetry(fn, { tries = 4, retryTimeouts = true } = {}) {
+      let last;
+      for (let i = 0; i < tries; i++) {
+        if (i) await new Promise((r) => setTimeout(r, [0, 800, 2000, 4000][i] || 4000));
+        await waitOnline();
+        try { return await fn(); } catch (err) { last = err; if (!isNetErr(err, retryTimeouts)) throw err; console.warn('Network hiccup, retrying', i + 1, err); }
+      }
+      throw last;
+    }
+    if (window.crypto && !crypto.randomUUID && crypto.getRandomValues) {
+      crypto.randomUUID = () => '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+    }
+    // Calls that change data (save bill, redeem) don't retry a slow reply,
+    // because the first attempt may already have gone through.
+    async function rpc(name, params, opts) {
+      return withRetry(async () => {
+        const { data, error } = await withTimeout(client.rpc(name, params));
+        if (error) throw error;
+        return data;
+      }, opts);
+    }
+    async function loadSdk() {
+      let lastErr;
+      for (let round = 0; round < 2; round++) {
+        for (const url of NEON_SDK_URLS) {
+          await waitOnline();
+          const u = round && url.startsWith('./') ? url + '?retry=' + Date.now() : url;
+          try { return await withTimeout(import(u), 20000); } catch (err) { lastErr = err; console.warn('SDK load failed from', url, err); }
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      throw lastErr || new Error('Could not load the Neon SDK');
+    }
+
+    // ---------------------------------------------------------- session
+    function saveSession(t, u) {
+      token = t; user = u || null;
+      try { if (t) localStorage.setItem(SS_TOKEN, JSON.stringify({ token: t, user: u })); else localStorage.removeItem(SS_TOKEN); } catch {}
+    }
+    function expired(status) {
+      if (status !== 'expired') return false;
+      saveSession(null);
+      showLogin('Your login expired. Please log in again.');
+      return true;
+    }
+    function showLogin(msg) {
+      $('chip').classList.add('hidden'); $('signOutBtn').classList.add('hidden');
+      $('passInput').value = ''; $('loginError').textContent = msg || '';
+      showScreen('login');
+    }
+    function openApp() {
+      for (const s of SCREENS) $('screen-' + s).classList.add('hidden');
+      $('tabs').classList.remove('hidden');
+      $('chip').textContent = user || ''; $('chip').classList.remove('hidden'); $('signOutBtn').classList.remove('hidden');
+      renderTiles(); renderCart(); renderRecent();
+      switchTab(tab);
+    }
+    async function loadItems() {
+      const res = await rpc('carnival_pos_items_list', { p_token: token });
+      if (expired(res.status)) return false;
+      items = res.items || [];
+      itemById = Object.fromEntries(items.map((i) => [i.id, i]));
+      if (res.user) user = res.user;
+      return true;
+    }
+
+    $('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('loginError').textContent = '';
+      const u = $('userInput').value.trim(), p = $('passInput').value;
+      if (!u || !p) { $('loginError').textContent = 'Enter your username and password.'; return; }
+      const btn = $('loginBtn');
+      setBusy(btn, true, 'Checking…');
+      try {
+        const res = await rpc('carnival_admin_login', { p_username: u, p_password: p }, { retryTimeouts: false });
+        if (res.status === 'locked') { $('loginError').textContent = 'Too many wrong passwords. Try again in 15 minutes.'; return; }
+        if (res.status !== 'ok') { $('passInput').value = ''; $('loginError').textContent = 'Wrong username or password.'; return; }
+        saveSession(res.token, u);
+        if (await loadItems()) openApp();
+      } catch (err) { $('loginError').textContent = friendly(err); }
+      finally { setBusy(btn, false); }
+    });
+    $('signOutBtn').addEventListener('click', async () => {
+      const t = token;
+      saveSession(null);
+      showLogin();
+      if (t) { try { await rpc('carnival_admin_logout', { p_token: t }, { tries: 1 }); } catch {} }
+    });
+
+    // ---------------------------------------------------------- tabs
+    function switchTab(name) {
+      tab = name;
+      for (const t of TABS) $('tab-' + t).classList.toggle('hidden', t !== name);
+      document.querySelectorAll('nav.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+      if (name === 'redeem') setTimeout(() => $('codeInput').focus(), 50);
+      if (name === 'report') loadReport();
+    }
+    document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+    // ---------------------------------------------------------- billing
+    const SECTIONS = [
+      ['bowls', 'Hot bowls'], ['packs', 'Single packs'], ['combos', 'Combos'],
+      ['offers', 'Coupon offers'], ['free', 'Free (coupon prizes)'],
+    ];
+    function colour(i) {
+      const r = i.red_packs + i.red_bowls, p = i.pink_packs + i.pink_bowls;
+      return r && p ? 'mix' : r ? 'red' : p ? 'pink' : 'mix';
+    }
+    function renderTiles() {
+      const area = $('tileArea');
+      area.textContent = '';
+      for (const [key, title] of SECTIONS) {
+        const list = items.filter((i) => i.section === key);
+        if (!list.length) continue;
+        area.append(el('div', 'sec-title', title));
+        const grid = el('div', 'tiles');
+        for (const i of list) {
+          const b = el('button', 'tile ' + colour(i));
+          b.type = 'button'; b.dataset.id = i.id;
+          b.append(el('span', 'nm', i.label), el('span', 'pr', i.price ? rs(i.price) : 'Free'));
+          b.addEventListener('click', () => addItem(i.id, 1));
+          grid.append(b);
+        }
+        area.append(grid);
+      }
+      const other = items.filter((i) => !SECTIONS.some(([k]) => k === i.section));
+      if (other.length) { /* unknown section: still show */ area.append(el('div', 'sec-title', 'Other')); const g = el('div', 'tiles'); other.forEach((i) => { const b = el('button', 'tile mix'); b.type = 'button'; b.append(el('span', 'nm', i.label), el('span', 'pr', rs(i.price))); b.addEventListener('click', () => addItem(i.id, 1)); g.append(b); }); area.append(g); }
+    }
+    function addItem(id, n) {
+      if (!itemById[id]) return;
+      const q = (cart.get(id) || 0) + n;
+      if (q <= 0) cart.delete(id); else cart.set(id, Math.min(q, 999));
+      renderCart();
+    }
+    function cartTotal() { let t = 0; for (const [id, q] of cart) t += (itemById[id]?.price || 0) * q; return t; }
+    function renderCart() {
+      const lines = $('cartLines');
+      lines.textContent = '';
+      if (!cart.size) lines.append(el('div', 'cart-empty', 'Tap items to add them to the bill.'));
+      for (const [id, q] of cart) {
+        const i = itemById[id];
+        const row = el('div', 'cline');
+        const m = el('button', 'minus', '−'); m.type = 'button'; m.setAttribute('aria-label', 'Remove one ' + i.label);
+        m.addEventListener('click', () => addItem(id, -1));
+        row.append(m, el('span', 'l', `${q} × ${i.label}`), el('span', 'a', i.price ? rs(i.price * q) : 'Free'));
+        lines.append(row);
+      }
+      lines.scrollTop = lines.scrollHeight;
+      document.querySelectorAll('.tile').forEach((b) => {
+        const q = cart.get(b.dataset.id) || 0;
+        b.classList.toggle('in', q > 0);
+        let badge = b.querySelector('.qty');
+        if (q && !badge) { badge = el('span', 'qty'); b.append(badge); }
+        if (badge) { if (q) badge.textContent = q; else badge.remove(); }
+      });
+      const total = cartTotal();
+      $('cartTotal').textContent = rs(total);
+      const free = cart.size > 0 && total === 0;
+      $('payRow').classList.toggle('hidden', free);
+      document.querySelectorAll('#payRow button').forEach((b) => b.classList.toggle('on', b.dataset.pay === pay));
+      $('couponTag').classList.toggle('hidden', !cartCoupon);
+      $('couponTagText').textContent = cartCoupon ? 'Coupon ' + cartCoupon : '';
+      $('clearCartBtn').classList.toggle('hidden', !cart.size);
+      const btn = $('saveBtn');
+      if (!btn.dataset.label) {
+        btn.disabled = !cart.size || (!free && !pay);
+        btn.textContent = !cart.size ? 'Save' : free ? 'Save (free)' : pay ? `Save · ${pay.toUpperCase()} ${rs(total)}` : 'Pick Cash or UPI';
+      }
+    }
+    document.querySelectorAll('#payRow button').forEach((b) => b.addEventListener('click', () => { pay = b.dataset.pay; renderCart(); }));
+    $('clearCartBtn').addEventListener('click', () => { cart.clear(); cartCoupon = null; pay = null; renderCart(); });
+    $('couponTagX').addEventListener('click', () => { cartCoupon = null; renderCart(); });
+    $('saveBtn').addEventListener('click', async () => {
+      const btn = $('saveBtn');
+      if (!cart.size || btn.disabled) return;
+      const total = cartTotal();
+      const mode = total === 0 ? 'free' : pay;
+      const payload = [...cart].map(([id, qty]) => ({ id, qty }));
+      setBusy(btn, true, 'Saving…');
+      try {
+        const res = await rpc('carnival_pos_save_sale', { p_token: token, p_items: payload, p_pay_mode: mode, p_coupon_code: cartCoupon }, { retryTimeouts: false });
+        if (expired(res.status)) return;
+        if (res.status !== 'saved') { toast(res.status === 'pick_payment' ? 'Pick Cash or UPI.' : res.status === 'bad_item' ? 'An item is no longer on the menu. Refresh the page.' : 'Could not save (' + res.status + ').', 'bad'); return; }
+        toast(`Saved · ${res.pay_mode.toUpperCase()} ${rs(res.total)}`, 'ok');
+        cart.clear(); cartCoupon = null; pay = null; report = null;
+      } catch (err) {
+        toast(friendly(err) + ' Check Day end before saving again.', 'bad');
+      } finally { setBusy(btn, false); renderCart(); }
+    });
+
+    // ---------------------------------------------------------- redeem
+    // Which billing buttons each wheel prize can be billed as.
+    const PRIZE_ADD = {
+      bogo: [['Red', 'bogo_red', 1], ['Pink', 'bogo_pink', 1]],
+      b3g3: [['Red', 'b3g3_red', 1], ['Pink', 'b3g3_pink', 1]],
+      b5g5: [['Red', 'b5g5_red', 1], ['Pink', 'b5g5_pink', 1]],
+      free_packet: [['Red', 'free_red', 1], ['Pink', 'free_pink', 1]],
+      reel_packet: [['Red', 'free_red', 1], ['Pink', 'free_pink', 1]],
+      pic_packet: [['Red', 'free_red', 1], ['Pink', 'free_pink', 1]],
+      pushups_packet: [['2 Red', 'free_red', 2], ['2 Pink', 'free_pink', 2], ['1 Red + 1 Pink', ['free_red', 'free_pink'], 1]],
+      cap_prize: [['Add cap', 'cap', 1]],
+    };
+    const RECENT_KEY = 'carnival_counter_recent_v1';
+    function recent() { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; } }
+    function renderRecent() {
+      const list = recent();
+      $('recentWrap').classList.toggle('hidden', !list.length);
+      const ul = $('recentList'); ul.textContent = '';
+      for (const r of list) { const li = el('li'); li.append(el('span', '', `${r.code} · ${r.prize}`), el('span', 'hint', timeOnly(r.at))); ul.append(li); }
+    }
+    function showResult(kind, title, spin, extra) {
+      const box = $('redeemResult');
+      box.textContent = '';
+      const r = el('div', 'result ' + kind);
+      r.append(el('h3', '', title));
+      if (spin) {
+        r.append(el('div', 'prize', spin.prize_label || spin.prize_id));
+        const who = [spin.coupon_code, spin.full_name].filter(Boolean).join(' · ');
+        if (who) r.append(el('div', 'meta', who));
+      }
+      if (extra) r.append(el('div', 'meta', extra));
+      if (kind === 'ok' && spin && PRIZE_ADD[spin.prize_id]) {
+        r.append(el('div', 'meta', 'Add it to a bill so stock is counted:'));
+        const row = el('div', 'add-row');
+        for (const [label, ids, n] of PRIZE_ADD[spin.prize_id]) {
+          const b = el('button', '', label); b.type = 'button';
+          b.addEventListener('click', () => {
+            for (const id of [].concat(ids)) addItem(id, n);
+            cartCoupon = spin.coupon_code;
+            renderCart();
+            switchTab('bill');
+            toast('Added to the bill. Pick Cash or UPI if anything is to pay, then Save.');
+          });
+          row.append(b);
+        }
+        r.append(row);
+      }
+      box.append(r);
+    }
+    $('redeemForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = $('codeInput').value.trim();
+      if (!code) { $('codeInput').focus(); return; }
+      const btn = $('redeemBtn');
+      setBusy(btn, true, 'Redeeming…');
+      try {
+        const res = await rpc('carnival_pos_redeem', { p_token: token, p_code: code }, { retryTimeouts: false });
+        if (expired(res.status)) return;
+        if (res.status === 'redeemed') {
+          const extra = /^off10/.test(res.spin.prize_id) ? 'This is a 10% off code for oliohh.in, not for the stall.' : '';
+          showResult('ok', 'Redeemed ✓', res.spin, extra);
+          const list = recent(); list.unshift({ code: res.spin.coupon_code, prize: res.spin.prize_label, at: res.spin.redeemed_at });
+          try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 15))); } catch {}
+          renderRecent();
+          $('codeInput').value = '';
+          report = null;
+        } else if (res.status === 'already_redeemed') {
+          showResult('bad', 'Already redeemed ✗', res.spin, `Used on ${new Date(res.spin.redeemed_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}${res.spin.redeemed_by ? ' by ' + res.spin.redeemed_by : ''}. Do not give the prize again.`);
+        } else if (res.status === 'no_prize') {
+          showResult('warn', 'No prize on this code', null, 'This spin was "Better luck next time".');
+        } else if (res.status === 'not_found') {
+          showResult('bad', 'Code not found', null, `${res.coupon_code} doesn't exist. Check the letters (there is no O, 0, I or 1 in codes).`);
+        } else {
+          showResult('bad', 'That doesn\'t look like a code', null, 'Codes look like CARNIVAL-ABCDE. Type the 5 letters after the dash.');
+        }
+      } catch (err) {
+        showResult('bad', 'Not sure it went through', null, friendly(err) + ' Type the code again: it will say "Already redeemed" if it worked.');
+      } finally { setBusy(btn, false); }
+    });
+
+    // ---------------------------------------------------------- day end
+    const UNITS = [['red_packs', 'Red packs'], ['pink_packs', 'Pink packs'], ['red_bowls', 'Red bowls'], ['pink_bowls', 'Pink bowls'], ['caps', 'Caps']];
+    function istToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()); }
+    $('repDay').value = istToday();
+    $('repDay').addEventListener('change', () => loadReport());
+    $('repRefresh').addEventListener('click', () => loadReport());
+    let repLoading = false;
+    async function loadReport() {
+      if (repLoading || !token) return;
+      repLoading = true;
+      $('repUpdated').textContent = 'Loading…';
+      try {
+        const res = await rpc('carnival_pos_report', { p_token: token, p_day: $('repDay').value || istToday() });
+        if (expired(res.status)) return;
+        report = res;
+        renderReport();
+        $('repUpdated').textContent = 'Updated ' + timeOnly(new Date());
+      } catch (err) { $('repUpdated').textContent = friendly(err); }
+      finally { repLoading = false; }
+    }
+    function renderReport() {
+      const r = report, m = r.money;
+      $('stTotal').textContent = rs(m.total); $('stCash').textContent = rs(m.cash); $('stUpi').textContent = rs(m.upi);
+      const bills = (n) => `${n} bill${n == 1 ? '' : 's'}`;
+      $('stCashN').textContent = `Cash · ${bills(m.cash_bills)}`; $('stUpiN').textContent = `UPI · ${bills(m.upi_bills)}`;
+      $('stBills').textContent = m.bills; $('stBillsN').textContent = `Bills · ${m.free_bills} free`;
+
+      const sb = $('stockBody'); sb.textContent = '';
+      for (const [k, label] of UNITS) {
+        const tr = el('tr');
+        const open = r.opening[k];
+        const inp = el('input', 'input'); inp.type = 'number'; inp.min = '0'; inp.inputMode = 'numeric'; inp.dataset.unit = k; inp.placeholder = '—';
+        if (open != null) inp.value = open;
+        const tdIn = el('td', 'n'); tdIn.append(inp);
+        const used = r.used[k] || 0;
+        const left = open != null ? open - used : null;
+        const tdLeft = el('td', 'n' + (left != null && left <= 5 ? ' left-low' : ''), left != null ? String(left) : '—');
+        tr.append(el('td', '', label), tdIn, el('td', 'n', String(used)), tdLeft);
+        sb.append(tr);
+      }
+
+      const ib = $('itemsBody'); ib.textContent = '';
+      if (!r.items.length) { const tr = el('tr'); const td = el('td', 'hint', 'Nothing billed yet.'); td.colSpan = 3; tr.append(td); ib.append(tr); }
+      for (const i of r.items) { const tr = el('tr'); tr.append(el('td', '', i.label), el('td', 'n', String(i.qty)), el('td', 'n', i.amount ? rs(i.amount) : 'Free')); ib.append(tr); }
+
+      const cb = $('couponsBody'); cb.textContent = '';
+      if (!r.coupons.length) { const tr = el('tr'); tr.append(el('td', 'hint', 'None redeemed this day.')); cb.append(tr); }
+      let ct = 0;
+      for (const c of r.coupons) { ct += Number(c.count); const tr = el('tr'); tr.append(el('td', '', c.label || c.prize_id), el('td', 'n', String(c.count))); cb.append(tr); }
+      if (r.coupons.length) { const tr = el('tr'); const a = el('td', ''); a.append(el('b', '', 'Total')); const b = el('td', 'n'); b.append(el('b', '', String(ct))); tr.append(a, b); cb.append(tr); }
+
+      const bl = $('billsList'); bl.textContent = '';
+      if (!r.sales.length) bl.append(el('div', 'hint', 'No bills yet.'));
+      for (const s of r.sales) {
+        const row = el('div', 'bill' + (s.voided ? ' void' : ''));
+        const w = el('div', 'w');
+        const top = el('div');
+        top.append(el('span', 'tag ' + s.pay_mode, s.pay_mode), el('span', 'hint', `#${s.id} · ${timeOnly(s.created_at)}${s.coupon_code ? ' · ' + s.coupon_code : ''}${s.voided ? ' · cancelled' : ''}`));
+        w.append(top, el('div', '', (s.lines || []).map((l) => `${l.qty} × ${l.label}`).join(', ')));
+        row.append(w, el('span', 't', s.total ? rs(s.total) : 'Free'));
+        if (!s.voided) {
+          const v = el('button', 'void-btn', 'Cancel'); v.type = 'button';
+          v.addEventListener('click', () => voidBill(s.id, v));
+          row.append(v);
+        }
+        bl.append(row);
+      }
+    }
+    // Two taps to cancel a bill, so a stray tap doesn't remove it.
+    async function voidBill(id, btn) {
+      if (!btn.classList.contains('armed')) {
+        btn.classList.add('armed'); btn.textContent = 'Tap to confirm';
+        setTimeout(() => { if (btn.isConnected && btn.classList.contains('armed')) { btn.classList.remove('armed'); btn.textContent = 'Cancel'; } }, 4000);
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const res = await rpc('carnival_pos_void_sale', { p_token: token, p_sale_id: id });
+        if (expired(res.status)) return;
+        toast(res.status === 'voided' ? `Bill #${id} cancelled` : 'Bill not found', res.status === 'voided' ? 'ok' : 'bad');
+        loadReport();
+      } catch (err) { toast(friendly(err), 'bad'); btn.disabled = false; }
+    }
+    $('saveStockBtn').addEventListener('click', async () => {
+      const btn = $('saveStockBtn');
+      const stock = {};
+      document.querySelectorAll('#stockBody input').forEach((i) => { stock[i.dataset.unit] = i.value.trim(); });
+      if (Object.values(stock).some((v) => v !== '' && !/^\d{1,6}$/.test(v))) { toast('Stock must be whole numbers.', 'bad'); return; }
+      setBusy(btn, true, 'Saving…');
+      try {
+        const res = await rpc('carnival_pos_set_stock', { p_token: token, p_day: $('repDay').value || istToday(), p_stock: stock });
+        if (expired(res.status)) return;
+        toast(res.status === 'saved' ? 'Opening stock saved' : 'Could not save stock', res.status === 'saved' ? 'ok' : 'bad');
+        loadReport();
+      } catch (err) { toast(friendly(err), 'bad'); }
+      finally { setBusy(btn, false); }
+    });
+    $('repCsv').addEventListener('click', () => {
+      if (!report) return;
+      const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const rows = [['Bill', 'Time', 'Payment', 'Total', 'Items', 'Coupon', 'Staff', 'Cancelled']];
+      for (const s of [...report.sales].reverse()) rows.push([s.id, new Date(s.created_at).toLocaleString('en-IN'), s.pay_mode, s.total, (s.lines || []).map((l) => `${l.qty} x ${l.label}`).join('; '), s.coupon_code || '', s.staff || '', s.voided ? 'yes' : '']);
+      rows.push([], ['Summary'], ['Cash', report.money.cash], ['UPI', report.money.upi], ['Total', report.money.total], [], ['Stock', 'Opening', 'Used', 'Left']);
+      for (const [k, label] of UNITS) { const o = report.opening[k]; const u = report.used[k] || 0; rows.push([label, o ?? '', u, o != null ? o - u : '']); }
+      rows.push([], ['Item', 'Qty', 'Amount']);
+      for (const i of report.items) rows.push([i.label, i.qty, i.amount]);
+      const blob = new Blob(['\ufeff' + rows.map((r) => r.map(q).join(',')).join('\n')], { type: 'text/csv' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `oliohh-counter-${report.day}.csv`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    });
+
+    // ---------------------------------------------------------- boot
+    (async function boot() {
+      try {
+        const { createClient } = await loadSdk();
+        client = createClient({ auth: { url: NEON_AUTH_URL, allowAnonymous: true }, dataApi: { url: NEON_DATA_API_URL } });
+      } catch (err) { return fatal('Could not load the app. ' + friendly(err)); }
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(SS_TOKEN) || 'null'); } catch {}
+      if (saved && saved.token) {
+        token = saved.token; user = saved.user;
+        try { if (await loadItems()) return openApp(); return; }
+        catch (err) { return fatal('Could not reach the database. ' + friendly(err)); }
+      }
+      showLogin();
+    })();
+  </script>
+</body>
+</html>
